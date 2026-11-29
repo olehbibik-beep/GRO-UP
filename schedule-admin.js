@@ -1,5 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
 import { getFirestore, collection, onSnapshot, doc, getDoc, setDoc, query, where, getDocs, deleteDoc } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+import { DISCUSSION_CATEGORY, getSchoolTaskTitle } from './school-tasks.js?v=1';
 
 const dict = {
     ru: {
@@ -152,6 +153,7 @@ async function loadSchedule() {
                     if (cat === 'ПОДГОТАВЛИВАЙТЕ УЧЕНИКОВ') cat = 'Подготавливайте учеников';
                     if (cat === 'ОБЪЯСНЯЙТЕ СВОИ ВЗГЛЯДЫ') cat = 'Объясняйте свои взгляды';
                     if (cat === 'РЕЧЬ') cat = 'Речь';
+                    if (cat === DISCUSSION_CATEGORY) cat = getSchoolTaskTitle(cat, scheduleLang);
 
                     fetchedMinistryParts.push({
                         type: cat,
@@ -564,7 +566,7 @@ function buildCompactWeekHtml(data, weekRaw, isLast = false) {
     let dutiesHtml = '';
     if (attendantsStr || soundsStr) {
         dutiesHtml = `
-        <div style="margin-top: 10px; padding: 6px 12px; border-radius: 6px; background-color: #f1f5f9; display: flex; justify-content: space-between; font-size: 11px; color: #0f172a;">
+        <div style="margin-top: 10px; padding: 6px 12px; border-radius: 3px; background-color: #f1f5f9; display: flex; justify-content: space-between; font-size: 11px; color: #0f172a;">
             <div style="flex:1;">${attendantsStr ? `<span style="color: #64748b; font-size: 9px; text-transform: uppercase; font-weight: bold; margin-right: 4px;">${window.t('attendant')}:</span><strong>${attendantsStr}</strong>` : ''}</div>
             <div style="flex:1; text-align:right;">${soundsStr ? `<span style="color: #64748b; font-size: 9px; text-transform: uppercase; font-weight: bold; margin-right: 4px;">${window.t('sound')}:</span><strong>${soundsStr}</strong>` : ''}</div>
         </div>
@@ -575,8 +577,8 @@ function buildCompactWeekHtml(data, weekRaw, isLast = false) {
     <div style="flex: 1; border-bottom: ${borderStyle}; padding-bottom: 12px; display: flex; flex-direction: column;">
         <div style="text-align:center; font-weight:900; font-size:16px; margin-bottom:8px; text-transform:uppercase; color: #0f172a;">${formatWeekForPrint(weekRaw)}</div>
         <div style="display:flex; gap:15px; flex: 1;">
-            <div style="flex:1; display:flex; flex-direction:column; justify-content:flex-start; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px;">${leftCol}</div>
-            <div style="flex:1; display:flex; flex-direction:column; justify-content:flex-start; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px;">${rightCol}</div>
+            <div style="flex:1; display:flex; flex-direction:column; justify-content:flex-start; border: 1px solid #cbd5e1; border-radius: 4px; padding: 8px;">${leftCol}</div>
+            <div style="flex:1; display:flex; flex-direction:column; justify-content:flex-start; border: 1px solid #cbd5e1; border-radius: 4px; padding: 8px;">${rightCol}</div>
         </div>
         ${dutiesHtml}
     </div>

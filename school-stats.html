@@ -1,96 +1,72 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#2a2e33">
     <link rel="manifest" href="manifest.json">
     <link rel="icon" href="icon-512.png" type="image/png">
     <link rel="apple-touch-icon" href="icon-512.png">
-    <meta name="theme-color" content="#0f172a">
-
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="GRO-UP">
-    <title data-lang="school_stats">Статистика школы - GRO-UP</title>
+    <title data-lang="school_stats">Статистика школы</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = { 
-            theme: { 
-                extend: { 
-                    colors: { 
-                        ui: { bg: '#f8fafc', adminNav: '#1e1b4b' } 
-                    } 
-                } 
-            } 
-        }
-    </script>
     <style>
-        ::-webkit-scrollbar { width: 6px; height: 6px; display: none; }
-        .custom-scrollbar::-webkit-scrollbar { display: block; }
-        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
-        body { -ms-overflow-style: none; scrollbar-width: none; }
-        .sticky-col { position: sticky; left: 0; z-index: 10; background-color: white; box-shadow: 2px 0 5px -2px rgba(0,0,0,0.05); }
+        .school-nav {
+            padding: env(safe-area-inset-top) max(1rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left));
+        }
+        .gender-filter[aria-pressed="true"] { background: #1e293b; border-color: #1e293b; color: white; }
+        .history-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
     </style>
+    <link rel="stylesheet" href="ui-corners.css?v=1">
 </head>
-<body class="bg-ui-bg text-slate-800 min-h-screen font-sans">
-
-    <nav class="fixed bottom-0 left-0 w-full bg-ui-adminNav flex flex-row items-center justify-center z-50 md:top-0 md:h-screen md:w-20 md:flex-col md:justify-start md:py-6 pb-safe border-t border-indigo-900 md:border-t-0">
-        <a href="school.html" data-lang-title="btn_back" class="nav-btn group flex flex-col items-center justify-center flex-1 py-3 md:flex-none md:w-full outline-none transition-colors">
-            <div class="nav-icon-container text-indigo-300 hover:text-white p-2.5 rounded-full transition-colors flex flex-col items-center gap-1">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6 md:w-7 md:h-7"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
-                <span class="text-[8px] font-black uppercase tracking-widest hidden md:block" data-lang="btn_back">Назад</span>
-            </div>
+<body class="min-h-screen bg-[#eef0f4] font-sans text-slate-800">
+    <nav class="school-nav sticky top-0 z-20 bg-[#2a2e33] text-slate-200">
+        <a href="school.html" class="inline-flex min-h-12 items-center gap-2 px-1 text-sm font-semibold hover:text-white">
+            <svg aria-hidden="true" class="h-6 w-6 text-slate-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3" /></svg>
+            <span data-lang="back_to_school">Школа</span>
         </a>
     </nav>
 
-    <main class="w-full max-w-[1200px] mx-auto pt-4 md:pt-6 px-4 pb-24 md:pl-28 md:pr-6">
-        
-        <div class="mb-4 flex flex-col md:flex-row md:justify-between md:items-center bg-white p-4 md:p-5 rounded-xl border border-slate-200 shadow-sm gap-4">
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-full bg-indigo-50 flex items-center justify-center shrink-0 border border-indigo-100">
-                    <svg class="w-5 h-5 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
-                </div>
-                <div>
-                    <h1 class="text-xl md:text-2xl font-black text-indigo-600" data-lang="school_stats">Статистика школы</h1>
-                    <p class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5" data-lang="student_progress">Аналитика заданий</p>
-                </div>
+    <main class="mx-auto w-full max-w-6xl px-4 pb-10 pt-4 sm:pt-6">
+        <header class="mb-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+            <div>
+                <h1 class="text-xl font-black sm:text-2xl" data-lang="school_stats">Статистика школы</h1>
+                <p id="history-instructions" class="mt-1 text-sm text-slate-600" data-lang="history_help">Нажмите на имя, чтобы увидеть даты и типы заданий.</p>
             </div>
-
-            <!-- КНОПКИ ФИЛЬТРА ПО ПОЛУ -->
-            <div class="flex items-center gap-2 overflow-x-auto pb-1 md:pb-0" id="filter-buttons">
-                <button onclick="window.setGenderFilter('all', this)" class="gender-filter active px-3 py-1.5 rounded-full bg-slate-800 text-white text-[10px] font-bold uppercase tracking-widest shrink-0 transition-colors" data-lang="filter_all">Все</button>
-                <button onclick="window.setGenderFilter('boy', this)" class="gender-filter px-3 py-1.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold uppercase tracking-widest shrink-0 transition-colors" data-lang="filter_brothers">Братья</button>
-                <button onclick="window.setGenderFilter('girl', this)" class="gender-filter px-3 py-1.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold uppercase tracking-widest shrink-0 transition-colors" data-lang="filter_sisters">Сестры</button>
+            <div id="filter-buttons" class="flex flex-wrap gap-1.5">
+                <button type="button" data-gender="all" aria-pressed="true" class="gender-filter rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" data-lang="filter_all">Все</button>
+                <button type="button" data-gender="boy" aria-pressed="false" class="gender-filter rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" data-lang="filter_brothers">Братья</button>
+                <button type="button" data-gender="girl" aria-pressed="false" class="gender-filter rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" data-lang="filter_sisters">Сёстры</button>
             </div>
-        </div>
+        </header>
 
-        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
-            <div class="overflow-x-auto custom-scrollbar">
-                <table class="w-full text-left border-collapse min-w-[800px]">
-                    <thead>
-                        <tr class="bg-slate-50 border-b border-slate-200 text-[9px] text-slate-400 uppercase tracking-widest">
-                            <th class="py-3 px-4 font-bold sticky-col w-48" data-lang="student_label">Ученик</th>
-                            <th class="py-3 px-3 font-bold text-center border-l border-slate-100" data-lang="th_total">Всего</th>
-                            <th class="py-3 px-2 font-bold text-center border-l border-slate-100 text-slate-500" data-lang="cat_short_reading">Чтение</th>
-                            <th class="py-3 px-2 font-bold text-center border-l border-slate-100 text-slate-500" data-lang="cat_short_conv">Разговор</th>
-                            <th class="py-3 px-2 font-bold text-center border-l border-slate-100 text-slate-500" data-lang="cat_short_int">Интерес</th>
-                            <th class="py-3 px-2 font-bold text-center border-l border-slate-100 text-slate-500" data-lang="cat_short_disc">Ученики</th>
-                            <th class="py-3 px-2 font-bold text-center border-l border-slate-100 text-slate-500" data-lang="cat_short_bel">Взгляды</th>
-                            <th class="py-3 px-2 font-bold text-center border-l border-slate-100 text-slate-500" data-lang="cat_short_talk">Речь</th>
-                            <th class="py-3 px-4 font-bold text-right border-l border-slate-100" data-lang="last_perf">Последнее</th>
+        <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm lg:min-w-[900px]" aria-describedby="history-instructions">
+                    <thead class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+                        <tr>
+                            <th scope="col" class="px-3 py-3 sm:px-4" data-lang="student_label">Ученик</th>
+                            <th scope="col" class="px-2 py-3" data-lang="last_perf">Последнее задание</th>
+                            <th scope="col" class="px-3 py-3 text-center" data-lang="th_total">Всего</th>
+                            <th scope="col" class="hidden px-2 py-3 text-center lg:table-cell" data-lang="cat_short_reading">Чтение</th>
+                            <th scope="col" class="hidden px-2 py-3 text-center lg:table-cell" data-lang="cat_short_conv">Разговор</th>
+                            <th scope="col" class="hidden px-2 py-3 text-center lg:table-cell" data-lang="cat_short_int">Интерес</th>
+                            <th scope="col" class="hidden px-2 py-3 text-center lg:table-cell" data-lang="cat_short_disc">Ученики</th>
+                            <th scope="col" class="hidden px-2 py-3 text-center lg:table-cell" data-lang="cat_short_bel">Взгляды</th>
+                            <th scope="col" class="hidden px-2 py-3 text-center lg:table-cell" data-lang="cat_short_talk">Речь</th>
+                            <th scope="col" class="hidden px-3 py-3 text-center lg:table-cell" data-lang="cat_short_discussion">Обсуждение</th>
                         </tr>
                     </thead>
-                    <tbody id="stats-list" class="divide-y divide-slate-100 text-sm">
-                        <tr><td colspan="9" class="p-6 text-center text-slate-400 italic" data-lang="loading">Загрузка...</td></tr>
+                    <tbody id="stats-list" class="divide-y divide-slate-100">
+                        <tr><td colspan="3" data-stats-span class="p-6 text-center text-slate-600" data-lang="loading">Загрузка…</td></tr>
                     </tbody>
                 </table>
             </div>
         </div>
-
     </main>
 
-    <script type="module" src="school-stats.js?v=3"></script>
+    <script type="module" src="school-stats.js?v=4"></script>
 </body>
 </html>

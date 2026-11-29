@@ -2,6 +2,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebas
 import { getFirestore, collection, onSnapshot, doc, getDocs, setDoc, addDoc, deleteDoc, query, where, orderBy, updateDoc, enableIndexedDbPersistence } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-storage.js";
 import { getMessaging, getToken, onMessage } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-messaging.js";
+import { getDiscussionFormat, getSchoolTaskTitle, getSchoolTaskType } from './school-tasks.js?v=1';
 
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').then(reg => {
@@ -1254,9 +1255,10 @@ function buildScheduleCards(d, myName, currentWeekStr) {
         const titleColor = isMe ? 'font-black text-black' : 'font-bold text-slate-800';
         const nameColor = isMe ? 'font-bold text-indigo-600' : 'font-medium text-slate-600';
         const assistStr = m.assistant && m.assistant !== "Без помощника" ? ` <span class="opacity-70 ml-1">(${window.t('assistant_short')} ${m.assistant})</span>` : '';
-        const translatedType = translateDbString(m.type || window.t('part'));
+        const isDiscussion = getSchoolTaskType(m.type)?.key === 'discussion';
+        const translatedType = isDiscussion ? getSchoolTaskTitle(m.type, currentLang) : translateDbString(m.type || window.t('part'));
         
-        let description = "";
+        let description = isDiscussion ? getDiscussionFormat(currentLang) : '';
         if (m.type === "Чтение Библии" || m.type === "Čtení Bible") description = "Это учебное задание назначается брату. Цель — зачитать назначенный отрывок из Библии четко, с правильным смысловым ударением, интонацией и естественностью. Вступление и заключение делать не нужно.";
         else if (m.type === "Начинайте разговор" || m.type === "Zahájení rozhovoru") description = "Это учебное задание может назначаться как брату, так и сестре. Цель — показать, как можно начать беседу с человеком в служении, используя предложенную тему для разговора.";
         else if (m.type === "Развивайте интерес" || m.type === "Rozvíjení zájmu") description = "Это учебное задание может назначаться как брату, так и сестре. Учащийся должен показать, как продолжить разговор с человеком, который проявил интерес во время предыдущей беседы.";
@@ -1466,7 +1468,7 @@ window.downloadScheduleAsPNG = async () => {
         tempDiv.appendChild(titleContainer);
 
         const sectionHeader = (title, bgColor, iconSvg) => {
-            return `<div style="margin-top:6px; margin-bottom:6px; background:${bgColor}; border-radius: 6px; padding: 6px 10px; display: table; width: 100%;">
+            return `<div style="margin-top:6px; margin-bottom:6px; background:${bgColor}; border-radius: 3px; padding: 6px 10px; display: table; width: 100%;">
                         <div style="display: table-cell; vertical-align: middle; width: 14px;">${iconSvg}</div>
                         <div style="display: table-cell; vertical-align: middle; color:white; font-weight:900; font-size:11px; text-transform:uppercase; letter-spacing: 0.5px; padding-left: 6px;">${title}</div>
                     </div>`;
@@ -1870,6 +1872,8 @@ function loadPersonalData() {
                     const opacityClass = isPast ? "opacity-60 grayscale bg-slate-50 border-slate-200" : "bg-white border-slate-200 shadow-sm";
                     let roleText = isAssistant ? `${window.t('assistant_for')} <span class="text-sky-600 ml-1 truncate">${task.userName}</span>` : `${window.t('speech')} ${task.assistant ? `<span class="text-slate-500 text-[10px] md:text-xs block mt-0.5 truncate">${window.t('assistant_short')} <span class="text-sky-600">${task.assistant}</span></span>` : ''}`;
                     let catStr = task.category || task.title || "";
+                    const isDiscussion = getSchoolTaskType(catStr)?.key === 'discussion';
+                    if (isDiscussion) catStr = getSchoolTaskTitle(catStr, currentLang);
                     if (catStr === 'ЧТЕНИЕ БИБЛИИ') catStr = window.t('cat_reading_db').replace('📖 ','');
                     if (catStr === 'НАЧИНАЙТЕ РАЗГОВОР') catStr = window.t('cat_conversation').replace('🗣️ ','');
                     if (catStr === 'РАЗВИВАЙТЕ ИНТЕРЕС') catStr = window.t('cat_interest').replace('🌱 ','');
@@ -1892,6 +1896,7 @@ function loadPersonalData() {
                                         </div>
                                         <span style="border-radius: 0px !important;" class="text-[9px] font-bold text-emerald-700 bg-emerald-100 border-none px-2 py-0.5 shadow-none shrink-0 whitespace-nowrap">${window.t('lesson')} ${task.lesson}</span>
                                     </div>
+                                    ${isDiscussion ? `<span class="text-[10px] text-slate-600">${getDiscussionFormat(currentLang)}</span>` : ''}
                                 </div>
                             </div>
                         </div>

@@ -49,6 +49,9 @@ const INITIAL_CACHED_RESOURCES = [
   './',
   './index.html',
   './app.js',
+  './app.js?v=884',
+  './ui-corners.css?v=1',
+  './school-tasks.js?v=1',
   './manifest.json',
   './icon-512.png',
   // 🔥 ДОБАВЛЯЕМ ДИЗАЙН В ПАМЯТЬ ТЕЛЕФОНА
