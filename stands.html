@@ -1,97 +1,82 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
-   <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#2a2e33">
     <link rel="manifest" href="manifest.json">
     <link rel="icon" href="icon-512.png" type="image/png">
     <link rel="apple-touch-icon" href="icon-512.png">
-    <meta name="theme-color" content="#0f172a">
-
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="GRO-UP">
-    
-    <title data-lang="stands_title">Служение со стендом</title>
+    <title data-lang="stands_title">Стенды</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = { theme: { extend: { colors: { ui: { bg: '#cbd5e1', adminNav: '#0f172a' } } } } }
-    </script>
     <style>
-        ::-webkit-scrollbar { display: none; }
-        body { -ms-overflow-style: none; scrollbar-width: none; }
-        .custom-scrollbar::-webkit-scrollbar { display: block; height: 4px; }
-        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 4px; }
-        .date-chip.active { background-color: #1e293b; color: white; border-color: #1e293b; }
-        .date-chip.active .date-day { color: #94a3b8; }
-        .loc-btn.active { background-color: #1e293b; color: white; border-color: #1e293b; }
+        .stand-nav {
+            padding: env(safe-area-inset-top) max(1rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left));
+        }
+        .stand-choice { background: white; color: #475569; }
+        .stand-choice:hover { background: #e2e8f0; }
+        .stand-choice[aria-pressed="true"] { background: #1e293b; color: white; }
+        .stand-choice[aria-pressed="true"] small { color: #cbd5e1; }
+        .stand-dates { scrollbar-width: thin; scrollbar-color: #94a3b8 transparent; }
+        .stand-row {
+            display: grid;
+            grid-template-columns: 3.5rem repeat(2, minmax(0, 1fr));
+            gap: .375rem;
+            align-items: stretch;
+        }
+        .stand-slot { min-width: 0; min-height: 3.125rem; }
+        .stand-slot:disabled { opacity: .65; cursor: wait; }
+        .stand-slot-free { background: #dcfce7; color: #166534; }
+        .stand-slot-free:hover { background: #bbf7d0; }
+        .stand-slot-own { background: #1e3a5f; color: white; }
+        .stand-slot-own:hover { background: #142942; }
+        .stand-slot-taken { background: #e2e8f0; color: #334155; }
+        .stand-slot-closed { background: #fef3c7; color: #854d0e; }
+        @media (min-width: 640px) {
+            .stand-row { grid-template-columns: 7rem repeat(2, minmax(0, 1fr)); gap: .5rem; }
+        }
     </style>
     <link rel="stylesheet" href="ui-corners.css?v=1">
 </head>
-<body class="bg-ui-bg text-slate-800 min-h-screen font-sans pb-24 md:pb-0 overflow-x-hidden w-full">
-
-    <nav class="fixed bottom-0 left-0 w-full bg-ui-adminNav flex flex-row items-center justify-center z-50 md:top-0 md:h-screen md:w-20 md:flex-col md:justify-start md:py-6 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] border-t border-slate-800 md:border-t-0 no-print">
-        <a href="index.html" class="nav-btn group flex flex-col items-center justify-center flex-1 py-3 md:flex-none md:w-full outline-none transition-colors" title="Назад">
-            <div class="nav-icon-container text-slate-400 hover:text-white p-2.5 rounded-full transition-colors flex flex-col items-center gap-1">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-6 h-6 md:w-7 md:h-7">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3" />
-                </svg>
-                <span class="text-[8px] font-black uppercase tracking-widest hidden md:block mt-1" data-lang="btn_back">Назад</span>
-            </div>
+<body class="min-h-screen bg-[#eef0f4] font-sans text-slate-800">
+    <nav class="stand-nav sticky top-0 z-20 bg-[#2a2e33] text-slate-200">
+        <a href="index.html" class="inline-flex min-h-12 items-center gap-2 px-1 text-sm font-semibold hover:text-white">
+            <svg aria-hidden="true" class="h-6 w-6 text-slate-400" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3" /></svg>
+            <span data-lang="btn_back">На главную</span>
         </a>
     </nav>
 
-    <main class="w-full max-w-4xl mx-auto px-4 py-6 md:pl-28 md:pr-6 pb-24">
-        
-        <div class="mb-6 flex justify-between items-center bg-white p-5 rounded-md shadow-sm border border-slate-200">
-            <h1 class="text-xl md:text-2xl font-black text-slate-800 flex items-center gap-2">
-                <svg class="w-6 h-6 text-slate-800" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>
-                <span data-lang="stands_title">Стенды</span>
-            </h1>
+    <main class="mx-auto w-full max-w-4xl px-4 pb-10 pt-5 sm:px-6 sm:pt-8">
+        <h1 class="mb-4 text-2xl font-black sm:text-3xl" data-lang="stands_title">Стенды</h1>
+
+        <div id="stand-locations" role="group" aria-label="Место" data-aria-lang="locations" class="mb-4 flex flex-wrap gap-1.5 sm:gap-2">
+            <button type="button" data-location="ML - CupVital" aria-pressed="true" class="stand-choice min-h-10 rounded-lg px-3 py-2 text-sm font-semibold">ML - CupVital</button>
+            <button type="button" data-location="ML - Chebská" aria-pressed="false" class="stand-choice min-h-10 rounded-lg px-3 py-2 text-sm font-semibold">ML - Chebská</button>
+            <button type="button" data-location="Tachov" aria-pressed="false" class="stand-choice min-h-10 rounded-lg px-3 py-2 text-sm font-semibold">Tachov</button>
         </div>
 
-        <div class="mb-6 flex gap-2 overflow-x-auto custom-scrollbar pb-2 snap-x">
-            <button onclick="selectLocation('ML - CupVital')" id="loc-ML-CupVital" class="loc-btn active shrink-0 px-4 py-2 bg-white border border-slate-200 text-slate-500 rounded-md text-xs md:text-sm font-black transition-colors outline-none snap-center shadow-sm">ML - CupVital</button>
-            <button onclick="selectLocation('ML - Chebská')" id="loc-ML-Chebská" class="loc-btn shrink-0 px-4 py-2 bg-white border border-slate-200 text-slate-500 rounded-md text-xs md:text-sm font-black transition-colors outline-none snap-center shadow-sm">ML - Chebská</button>
-            <button onclick="selectLocation('Tachov')" id="loc-Tachov" class="loc-btn shrink-0 px-4 py-2 bg-white border border-slate-200 text-slate-500 rounded-md text-xs md:text-sm font-black transition-colors outline-none snap-center shadow-sm">Tachov</button>
+        <div class="mb-5 flex items-center gap-1 sm:gap-2">
+            <button type="button" data-date-scroll="-1" aria-label="Предыдущие даты" data-aria-lang="earlier_dates" class="min-h-10 shrink-0 px-1 text-xl text-slate-600 hover:text-slate-900 sm:px-2">‹</button>
+            <div id="dates-container" role="group" aria-label="Дата" data-aria-lang="dates" class="stand-dates flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-1"></div>
+            <button type="button" data-date-scroll="1" aria-label="Следующие даты" data-aria-lang="later_dates" class="min-h-10 shrink-0 px-1 text-xl text-slate-600 hover:text-slate-900 sm:px-2">›</button>
         </div>
 
-        <div class="mb-4 relative group">
-            <button onclick="scrollDates(-200)" class="hidden md:flex absolute left-0 top-1/2 -translate-y-1/2 z-10 bg-white/90 text-slate-700 border border-slate-200 rounded-md w-8 h-10 items-center justify-center outline-none hover:bg-slate-50 shadow-sm -ml-4">
-                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
-            </button>
-            
-            <div id="dates-container" class="flex overflow-x-auto gap-2 pb-2 snap-x snap-mandatory custom-scrollbar scroll-smooth"></div>
-
-            <button onclick="scrollDates(200)" class="hidden md:flex absolute right-0 top-1/2 -translate-y-1/2 z-10 bg-white/90 text-slate-700 border border-slate-200 rounded-md w-8 h-10 items-center justify-center outline-none hover:bg-slate-50 shadow-sm -mr-4">
-                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
-            </button>
-        </div>
-
-        <div class="flex items-center justify-between mb-2 px-1">
-            <h2 id="selected-date-display" class="font-black text-slate-700 text-base md:text-lg truncate pr-2">...</h2>
-            <div class="flex gap-2 text-[8px] md:text-[9px] font-bold uppercase tracking-widest text-slate-400 shrink-0">
-                <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500 block"></span><span data-lang="slot_free">Свободно</span></span>
-                <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-slate-800 block"></span><span data-lang="slot_yours">Твоё</span></span>
+        <section aria-labelledby="selected-date-display">
+            <h2 id="selected-date-display" class="mb-3 text-lg font-bold first-letter:uppercase sm:text-xl" data-lang="dates">Дата</h2>
+            <div class="stand-row mb-2 px-0.5 text-xs font-semibold text-slate-600 sm:px-2">
+                <span data-lang="time_label">Время</span>
+                <span class="text-center" data-lang="pub_1">Место 1</span>
+                <span class="text-center" data-lang="pub_2">Место 2</span>
             </div>
-        </div>
-
-        <div class="bg-white rounded-md shadow-sm border border-slate-200 overflow-hidden mb-6">
-            <div class="flex bg-slate-50 border-b border-slate-200 p-3 text-[10px] md:text-xs font-black text-slate-500 uppercase tracking-widest text-center">
-                <div class="w-1/4" data-lang="time_label">Время</div>
-                <div class="w-3/8 flex-grow border-l border-slate-200" data-lang="pub_1">Возв. 1</div>
-                <div class="w-3/8 flex-grow border-l border-slate-200" data-lang="pub_2">Возв. 2</div>
-            </div>
-            <div id="slots-container" class="divide-y divide-slate-100 flex flex-col">
-                <p class="text-center py-10 text-slate-400 italic text-sm" data-lang="loading">Загрузка...</p>
-            </div>
-        </div>
-        
+            <p id="stand-status" role="status" class="bg-white px-4 py-5 text-sm text-slate-600 empty:hidden" data-lang="loading">Загрузка расписания…</p>
+            <div id="slots-container" class="space-y-1.5"></div>
+        </section>
     </main>
 
-    <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 w-11/12 max-w-sm z-[200] flex flex-col gap-2 pointer-events-none"></div>
-    <script type="module" src="stands.js?v=26"></script>
+    <div id="toast-container" role="status" class="pointer-events-none fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-sm flex-col gap-2"></div>
+    <script type="module" src="stands.js?v=28"></script>
 </body>
 </html>

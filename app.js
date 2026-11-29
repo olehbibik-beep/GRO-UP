@@ -3,6 +3,7 @@ import { getFirestore, collection, onSnapshot, doc, getDocs, setDoc, addDoc, del
 import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-storage.js";
 import { getMessaging, getToken, onMessage } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-messaging.js";
 import { getDiscussionFormat, getSchoolTaskTitle, getSchoolTaskType } from './school-tasks.js?v=1';
+import { createTerritoryLocation } from './territory-location.js?v=1';
 
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').then(reg => {
@@ -41,6 +42,17 @@ const dict = {
         "saving": "Сохранение...", "saved": "Сохранено:", "success": "Успешно", "change": "Изменить", "error_network": "Ошибка сети!",
         "access_denied": "ДОСТУП ЗАКРЫТ", "no_group": "Без группы", "no_duties": "На этой неделе дежурств нет", "duty_reminder": "Напоминание: Ваша группа дежурит в эти выходные!",
         "cleaning_weekend": "Уборка в эти выходные!", "no_active_territories": "У вас пока нет активных участков", "territory_num": "Участок №",
+        "territory_no_map": "Для этого участка ещё не нарисована карта.",
+        "territory_map_unavailable": "Карта не загрузилась. Попробуйте обновить страницу.",
+        "territory_my_location": "Моё местоположение",
+        "territory_hide_location": "Скрыть моё местоположение",
+        "territory_location_loading": "Определяем местоположение…",
+        "territory_location_accuracy": "Синяя точка — вы. Точность около {meters} м.",
+        "territory_location_denied": "Разрешите доступ к местоположению в настройках браузера.",
+        "territory_location_unavailable": "Местоположение недоступно. Проверьте настройки устройства.",
+        "territory_location_timeout": "Не удалось определить местоположение вовремя. Попробуйте ещё раз.",
+        "territory_location_unsupported": "Этот браузер не поддерживает определение местоположения.",
+        "territory_location_stale": "Позиция пока не обновляется. На карте последнее местоположение.",
         "active": "Активен", "assistant_for": "Помощник у", "speech": "Выступление", "assistant_short": "Пом:", "lesson": "Урок",
         "no_tasks_upcoming": "У тебя пока нет активных заданий", "new_task_toast": "У вас новое задание", "delete": "Удалить",
         "new_badge": "Новое", "new_announcement_toast": "📢 Новое объявление в ленте!", "create_announcement": "Создать объявление",
@@ -92,6 +104,17 @@ const dict = {
         "access_denied": "PŘÍSTUP ODEPŘEN", "no_group": "Bez skupiny", "no_duties": "Tento týden nejsou žádné služby",
         "duty_reminder": "Připomenutí: Vaše skupina má tento víkend službu!", "cleaning_weekend": "Úklid tento víkend!",
         "no_active_territories": "Zatím nemáte žádné aktivní obvody", "territory_num": "Obvod č.",
+        "territory_no_map": "Pro tento obvod zatím není mapa.",
+        "territory_map_unavailable": "Mapu se nepodařilo načíst. Zkuste obnovit stránku.",
+        "territory_my_location": "Moje poloha",
+        "territory_hide_location": "Skrýt moji polohu",
+        "territory_location_loading": "Zjišťujeme vaši polohu…",
+        "territory_location_accuracy": "Modrá tečka ukazuje vaši polohu. Přesnost je přibližně {meters} m.",
+        "territory_location_denied": "Povolte přístup k poloze v nastavení prohlížeče.",
+        "territory_location_unavailable": "Poloha není dostupná. Zkontrolujte nastavení zařízení.",
+        "territory_location_timeout": "Polohu se nepodařilo zjistit včas. Zkuste to znovu.",
+        "territory_location_unsupported": "Tento prohlížeč nepodporuje zjišťování polohy.",
+        "territory_location_stale": "Poloha se zatím neaktualizuje. Na mapě je poslední známá poloha.",
         "active": "Aktivní", "assistant_for": "Pomocník u", "speech": "Proslov", "assistant_short": "Pom:", "lesson": "Lekce",
         "no_tasks_upcoming": "Zatím nemáte žádné aktivní úkoly", "new_task_toast": "Máte nový úkol", "delete": "Smazat",
         "new_badge": "Nové", "new_announcement_toast": "📢 Nové oznámení v kanálu!", "create_announcement": "Vytvořit oznámení",
@@ -2710,53 +2733,55 @@ const initPullToRefresh = () => {
     }, { passive: true });
 };
 
-// === ПРАВИЛЬНАЯ ФУНКЦИЯ ДЛЯ КАРТЫ ЛИЧНОГО УЧАСТКА ===
+let territoryMap;
+let territoryOutline;
+let territoryLocation;
+let territoryMapFrame;
+
 window.openTerritoryMap = (numStr) => {
     const mapData = window.allMapsCache[numStr];
-    if (!mapData || !mapData.polygon) return alert("Для этого участка еще не нарисована карта!");
+    if (!Array.isArray(mapData?.polygon) || mapData.polygon.length < 3) return alert(window.t('territory_no_map'));
+    if (!window.L) return alert(window.t('territory_map_unavailable'));
 
-    document.getElementById('terr-map-title').innerText = `Участок № ${numStr}`;
+    const points = mapData.polygon.map(point => [point.lat, point.lng]);
+    const bounds = L.latLngBounds(points);
+    document.getElementById('terr-map-title').textContent = `${window.t('territory_num')} ${numStr}`;
     document.getElementById('terr-map-modal').classList.replace('hidden', 'flex');
 
-    if (!window.userMapInstance) {
-        window.userMapInstance = L.map('user-view-map', { attributionControl: false }).setView([49.974, 12.700], 14);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(window.userMapInstance);
+    if (!territoryMap) {
+        territoryMap = L.map('user-view-map').setView([49.974, 12.700], 14);
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        }).addTo(territoryMap);
+        territoryLocation = createTerritoryLocation(
+            territoryMap,
+            document.getElementById('territory-location-btn'),
+            document.getElementById('territory-location-status'),
+            window.t
+        );
     }
 
-    setTimeout(() => {
-        window.userMapInstance.invalidateSize();
-        if (window.userPolygonLayer) window.userMapInstance.removeLayer(window.userPolygonLayer);
+    territoryLocation.setBounds(bounds);
+    territoryOutline?.remove();
+    territoryOutline = L.polygon(points, {
+        color: '#059669', weight: 3, fillOpacity: 0.14, interactive: false
+    }).addTo(territoryMap);
 
-        const latlngs = mapData.polygon.map(p => [p.lat, p.lng]);
-        
-        // Координаты, покрывающие весь мир (внешнее кольцо)
-        const outerBounds = [
-            [90, -180],
-            [90, 180],
-            [-90, 180],
-            [-90, -180]
-        ];
-
-        // Создаем полигон с "дыркой" (latlngs вырезается из outerBounds)
-        window.userPolygonLayer = L.polygon([outerBounds, latlngs], {
-            color: '#10b981',      // Изумрудная граница участка
-            weight: 3,
-            fillColor: '#0f172a',  // Темно-синяя заливка ВОКРУГ участка
-            fillOpacity: 0.6       // Насколько тёмным будет всё вокруг
-        }).addTo(window.userMapInstance);
-
-        // Центрируем камеру именно на участке, а не на всём мире
-        window.userMapInstance.fitBounds(L.polygon(latlngs).getBounds(), { padding: [20, 20] });
-    }, 100);
+    cancelAnimationFrame(territoryMapFrame);
+    territoryMapFrame = requestAnimationFrame(() => {
+        territoryMap.invalidateSize({ pan: false });
+        territoryMap.fitBounds(bounds, { padding: [20, 20], animate: false });
+    });
 };
 
 window.closeTerritoryMap = () => {
+    cancelAnimationFrame(territoryMapFrame);
+    territoryLocation?.stop();
     document.getElementById('terr-map-modal')?.classList.replace('flex', 'hidden');
 };
 
-window.closeTerritoryMap = () => {
-    document.getElementById('terr-map-modal')?.classList.replace('flex', 'hidden');
-};
+window.addEventListener('pagehide', () => territoryLocation?.stop());
 
 // Запускаем при загрузке документа
 if (document.readyState === 'loading') {
