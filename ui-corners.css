@@ -1,0 +1,12 @@
+.rounded-sm { border-radius: 1px !important; }
+.rounded { border-radius: 2px !important; }
+.rounded-md { border-radius: 3px !important; }
+.rounded-lg { border-radius: 4px !important; }
+.rounded-xl { border-radius: 6px !important; }
+.rounded-2xl,
+.rounded-3xl,
+.rounded-\[2\.5rem\] { border-radius: 8px !important; }
+
+:is(a, button, input, select, textarea, [onclick], [role="button"]).rounded-full {
+    border-radius: 6px !important;
+}

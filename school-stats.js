@@ -1,61 +1,38 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
 import { getFirestore, collection, onSnapshot, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+import { getDiscussionFormat, getSchoolTaskTitle, getSchoolTaskType, localDateKey } from './school-tasks.js?v=1';
 
 const dict = {
     ru: {
-        "btn_back": "Назад",
-        "school_stats": "Статистика школы",
-        "student_progress": "Аналитика заданий",
-        "loading": "Загрузка...",
-        "student_label": "Ученик",
-        "th_total": "Всего",
-        "cat_short_reading": "Чтение",
-        "cat_short_conv": "Разговор",
-        "cat_short_int": "Интерес",
-        "cat_short_disc": "Ученики",
-        "cat_short_bel": "Взгляды",
-        "cat_short_talk": "Речь",
-        "last_perf": "Последнее",
-        "no_performances": "Нет",
-        "unknown": "Неизвестно",
-        "filter_all": "Все",
-        "filter_brothers": "Братья",
-        "filter_sisters": "Сестры"
+        back_to_school: 'Школа', school_stats: 'Статистика школы',
+        history_help: 'Нажмите на имя, чтобы увидеть даты и типы заданий.',
+        loading: 'Загрузка…', load_error: 'Не удалось загрузить статистику.',
+        no_students: 'Ученики не найдены.', empty_history: 'Заданий пока нет.',
+        student_label: 'Ученик', last_perf: 'Последнее задание', th_total: 'Всего',
+        cat_short_reading: 'Чтение', cat_short_conv: 'Разговор', cat_short_int: 'Интерес',
+        cat_short_disc: 'Ученики', cat_short_bel: 'Взгляды', cat_short_talk: 'Речь',
+        cat_short_discussion: 'Обсуждение', filter_all: 'Все', filter_brothers: 'Братья', filter_sisters: 'Сёстры',
+        planned: 'Запланировано', unknown_name: 'Имя неизвестно', unknown_type: 'Задание'
     },
     cs: {
-        "btn_back": "Zpět",
-        "school_stats": "Statistika školy",
-        "student_progress": "Analytika úkolů",
-        "loading": "Načítání...",
-        "student_label": "Student",
-        "th_total": "Celkem",
-        "cat_short_reading": "Čtení",
-        "cat_short_conv": "Rozhovor",
-        "cat_short_int": "Zájem",
-        "cat_short_disc": "Učedníci",
-        "cat_short_bel": "Přesvědčení",
-        "cat_short_talk": "Proslov",
-        "last_perf": "Poslední",
-        "no_performances": "Žádné",
-        "unknown": "Neznámé",
-        "filter_all": "Vše",
-        "filter_brothers": "Bratři",
-        "filter_sisters": "Sestry"
+        back_to_school: 'Škola', school_stats: 'Statistika školy',
+        history_help: 'Kliknutím na jméno zobrazíte termíny a typy úkolů.',
+        loading: 'Načítání…', load_error: 'Statistiku se nepodařilo načíst.',
+        no_students: 'Nebyli nalezeni žádní studenti.', empty_history: 'Zatím žádné úkoly.',
+        student_label: 'Student', last_perf: 'Poslední úkol', th_total: 'Celkem',
+        cat_short_reading: 'Čtení', cat_short_conv: 'Rozhovor', cat_short_int: 'Zájem',
+        cat_short_disc: 'Učedníci', cat_short_bel: 'Víra', cat_short_talk: 'Proslov',
+        cat_short_discussion: 'Rozbor', filter_all: 'Všichni', filter_brothers: 'Bratři', filter_sisters: 'Sestry',
+        planned: 'Naplánováno', unknown_name: 'Neznámé jméno', unknown_type: 'Úkol'
     }
 };
 
-const currentLang = localStorage.getItem('app_lang') || 'ru';
-const localeFormat = currentLang === 'cs' ? 'cs-CZ' : 'ru-RU';
-
-window.t = (key) => dict[currentLang]?.[key] || key;
-
-const applyTranslations = () => {
-    document.querySelectorAll('[data-lang]').forEach(el => el.innerHTML = window.t(el.getAttribute('data-lang')));
-    document.querySelectorAll('[data-lang-title]').forEach(el => el.setAttribute('title', window.t(el.getAttribute('data-lang-title'))));
-};
-
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applyTranslations);
-else applyTranslations();
+const lang = localStorage.getItem('app_lang') === 'cs' ? 'cs' : 'ru';
+const locale = lang === 'cs' ? 'cs-CZ' : 'ru-RU';
+const dateFormat = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const t = key => dict[lang][key];
+document.documentElement.lang = lang;
+document.querySelectorAll('[data-lang]').forEach(el => { el.textContent = t(el.dataset.lang); });
 
 const firebaseConfig = {
     apiKey: "AIzaSyCwflIUs2AnBRIIxrssVpbpykHwG2436q0",
@@ -66,139 +43,165 @@ const firebaseConfig = {
     appId: "1:819938349545:web:a00c3bef66d99f5b6cfb78"
 };
 
-const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
+const db = getFirestore(initializeApp(firebaseConfig));
 const currentUserId = localStorage.getItem('userId');
+const list = document.getElementById('stats-list');
+const filterButtons = document.getElementById('filter-buttons');
+const categoryKeys = ['reading', 'conv', 'int', 'disc', 'bel', 'talk', 'discussion'];
+const desktopTable = window.matchMedia('(min-width: 1024px)');
+const columnCount = () => desktopTable.matches ? categoryKeys.length + 3 : 3;
+const expandedStudents = new Set();
+let users;
+let tasks;
+let visibleStudents = [];
+let gender = 'all';
+let loadFailed = false;
 
-if (!currentUserId) window.location.href = 'login.html';
+function syncColumnSpans() {
+    list.querySelectorAll('[data-stats-span]').forEach(cell => { cell.colSpan = columnCount(); });
+}
+desktopTable.addEventListener('change', syncColumnSpans);
+syncColumnSpans();
 
-getDoc(doc(db, "users", currentUserId)).then(docSnap => {
-    if (!docSnap.exists()) return window.location.href = 'login.html';
-    const roles = docSnap.data().roles || [];
-    const isSchool = roles.includes("Владелец") || roles.includes("Админ") || roles.includes("Ответственный за школу");
-    if (!isSchool) window.location.href = 'index.html';
-});
+function showMessage(key) {
+    list.innerHTML = `<tr><td colspan="${columnCount()}" data-stats-span class="p-6 text-center text-slate-600">${t(key)}</td></tr>`;
+}
 
-let allStudents = [];
-let allTasks = [];
-window.currentGenderFilter = 'all'; // Глобальный фильтр ('all', 'boy', 'girl')
+function showLoadError(error) {
+    console.error(error);
+    loadFailed = true;
+    showMessage('load_error');
+}
 
-// Логика переключения фильтра
-window.setGenderFilter = (filterType, btnElement) => {
-    window.currentGenderFilter = filterType;
-    
-    // Меняем стили кнопок
-    document.querySelectorAll('.gender-filter').forEach(btn => {
-        btn.classList.remove('bg-slate-800', 'text-white');
-        btn.classList.add('bg-slate-100', 'text-slate-600');
-    });
-    btnElement.classList.remove('bg-slate-100', 'text-slate-600');
-    btnElement.classList.add('bg-slate-800', 'text-white');
-    
-    renderMatrix(); // Перерисовываем таблицу
-};
-
-onSnapshot(collection(db, "users"), (snapshot) => {
-    allStudents = [];
-    snapshot.forEach(d => {
-        const u = d.data();
-        if (u.status === 'active' && u.roles && u.roles.includes('Участник школы')) {
-            allStudents.push({ id: d.id, name: u.name, gender: u.gender });
+if (!currentUserId) {
+    window.location.href = 'login.html';
+} else {
+    getDoc(doc(db, 'users', currentUserId)).then(user => {
+        if (!user.exists()) {
+            window.location.href = 'login.html';
+            return;
         }
+        const roles = user.data().roles || [];
+        const canView = ['Владелец', 'Админ', 'Ответственный за школу'].some(role => roles.includes(role));
+        if (!canView) {
+            window.location.href = 'index.html';
+            return;
+        }
+
+        onSnapshot(collection(db, 'users'), snapshot => {
+            users = new Map(snapshot.docs.map(profile => [profile.id, profile.data()]));
+            renderStats();
+        }, showLoadError);
+        onSnapshot(collection(db, 'personal_tasks'), snapshot => {
+            tasks = snapshot.docs.map(task => task.data());
+            renderStats();
+        }, showLoadError);
+    }).catch(showLoadError);
+}
+
+filterButtons.addEventListener('click', event => {
+    const button = event.target.closest('[data-gender]');
+    if (!button) return;
+    gender = button.dataset.gender;
+    filterButtons.querySelectorAll('[data-gender]').forEach(item => {
+        item.setAttribute('aria-pressed', String(item === button));
     });
-    renderMatrix();
+    renderStats();
 });
 
-onSnapshot(collection(db, "personal_tasks"), (snapshot) => {
-    allTasks = [];
-    snapshot.forEach(doc => allTasks.push(doc.data()));
-    renderMatrix();
+list.addEventListener('click', event => {
+    const button = event.target.closest('[data-history-index]');
+    if (!button) return;
+    const student = visibleStudents[Number(button.dataset.historyIndex)];
+    const expanded = button.getAttribute('aria-expanded') === 'true';
+    if (expanded) expandedStudents.delete(student.id);
+    else expandedStudents.add(student.id);
+    button.setAttribute('aria-expanded', String(!expanded));
+    const row = document.getElementById(button.getAttribute('aria-controls'));
+    row.firstElementChild.innerHTML = expanded ? '' : renderHistory(student.history, localDateKey(new Date()));
+    row.hidden = expanded;
 });
 
-function renderMatrix() {
-    const list = document.getElementById('stats-list');
-    if (!list) return;
+const htmlEntities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const escapeHtml = value => String(value).replace(/[&<>"']/g, character => htmlEntities[character]);
 
-    // 1. Применяем фильтр по полу
-    const filteredStudents = allStudents.filter(s => {
-        if (window.currentGenderFilter === 'all') return true;
-        return s.gender === window.currentGenderFilter;
-    });
+function buildStudents() {
+    const students = new Map();
+    for (const [id, user] of users) {
+        if (user.status === 'active' && user.roles?.includes('Участник школы')) {
+            students.set(id, { id, name: user.name || t('unknown_name'), gender: user.gender, history: [] });
+        }
+    }
+    for (const task of tasks) {
+        if (!task.userId || typeof task.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(task.date)) continue;
+        if (Number.isNaN(Date.parse(`${task.date}T00:00:00Z`))) continue;
+        if (!students.has(task.userId)) {
+            const user = users.get(task.userId);
+            students.set(task.userId, {
+                id: task.userId,
+                name: user?.name || task.userName || t('unknown_name'),
+                gender: user?.gender,
+                history: []
+            });
+        }
+        students.get(task.userId).history.push(task);
+    }
+    return [...students.values()]
+        .filter(student => gender === 'all' || student.gender === gender)
+        .sort((a, b) => a.name.localeCompare(b.name, locale));
+}
 
-    if (filteredStudents.length === 0) {
-        list.innerHTML = `<tr><td colspan="9" class="p-6 text-center text-slate-400 italic">Ничего не найдено</td></tr>`;
+function dateLabel(date) {
+    return dateFormat.format(new Date(`${date}T00:00:00Z`));
+}
+
+function renderHistory(history, today) {
+    if (!history.length) return `<p class="py-2 text-sm text-slate-600">${t('empty_history')}</p>`;
+    return `<ul class="divide-y divide-slate-200">${history.map(task => {
+        const title = getSchoolTaskTitle(task.category || task.title, lang) || t('unknown_type');
+        const type = getSchoolTaskType(task.category || task.title);
+        return `<li class="grid gap-1 py-2.5 text-sm sm:grid-cols-[9rem_1fr_auto] sm:items-start sm:gap-3">
+            <time class="whitespace-nowrap font-semibold text-slate-600" datetime="${task.date}">${dateLabel(task.date)}</time>
+            <span class="text-slate-800">${escapeHtml(title)}${type?.key === 'discussion' ? ` <span class="text-xs text-slate-600">${getDiscussionFormat(lang)}</span>` : ''}</span>
+            ${task.date > today ? `<span class="justify-self-start rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs text-amber-900">${t('planned')}</span>` : ''}
+        </li>`;
+    }).join('')}</ul>`;
+}
+
+function renderStats() {
+    if (!users || !tasks || loadFailed) return;
+
+    visibleStudents = buildStudents();
+    if (!visibleStudents.length) {
+        showMessage('no_students');
         return;
     }
 
-    // 2. Собираем данные
-    let statsData = filteredStudents.map(student => {
-        const userTasks = allTasks.filter(t => t.userId === student.id);
-        userTasks.sort((a, b) => new Date(b.date) - new Date(a.date));
-
-        let counts = { reading: 0, conv: 0, int: 0, disc: 0, bel: 0, talk: 0 };
-        userTasks.forEach(t => {
-            if (t.category === 'ЧТЕНИЕ БИБЛИИ') counts.reading++;
-            else if (t.category === 'НАЧИНАЙТЕ РАЗГОВОР') counts.conv++;
-            else if (t.category === 'РАЗВИВАЙТЕ ИНТЕРЕС') counts.int++;
-            else if (t.category === 'ПОДГОТАВЛИВАЙТЕ УЧЕНИКОВ') counts.disc++;
-            else if (t.category === 'ОБЪЯСНЯЙТЕ СВОИ ВЗГЛЯДЫ') counts.bel++;
-            else if (t.category === 'РЕЧЬ') counts.talk++;
-        });
-
-        return {
-            ...student,
-            totalTasks: userTasks.length,
-            lastDate: userTasks.length > 0 ? new Date(userTasks[0].date) : null,
-            counts: counts
-        };
-    });
-
-    // Сортировка по алфавиту
-    statsData.sort((a, b) => a.name.localeCompare(b.name));
-
-    let html = '';
-    
-    // Красивый нежный SVG-крестик красного цвета
-    const crossSvg = `<svg class="w-4 h-4 mx-auto text-rose-400 opacity-60" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>`;
-
-    // Простой текст цифры вместо цветных кружков
-    const renderBadge = (count) => {
-        if (count === 0) return `<span class="text-slate-300">-</span>`;
-        return `<span class="text-[13px] font-bold text-slate-700">${count}</span>`;
-    };
-
-    statsData.forEach(s => {
-        const totalBadge = s.totalTasks > 0 
-            ? `<span class="font-black text-slate-800">${s.totalTasks}</span>` 
-            : `<span class="text-slate-300">0</span>`;
-
-        let lastDateStr = `<span class="text-[10px] font-bold text-slate-300 uppercase tracking-widest">${window.t('no_performances')}</span>`;
-        if (s.lastDate) {
-            lastDateStr = `<span class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">${s.lastDate.toLocaleDateString(localeFormat, { day: 'numeric', month: 'short' })}</span>`;
+    const today = localDateKey(new Date());
+    list.innerHTML = visibleStudents.map((student, index) => {
+        const history = student.history.sort((a, b) => b.date.localeCompare(a.date));
+        const lastDate = history.find(task => task.date <= today)?.date;
+        const counts = {};
+        for (const task of history) {
+            const category = getSchoolTaskType(task.category || task.title)?.key;
+            if (category) counts[category] = (counts[category] || 0) + 1;
         }
-
-        const readingBadge = s.gender === 'girl' ? crossSvg : renderBadge(s.counts.reading);
-        const talkBadge = s.gender === 'girl' ? crossSvg : renderBadge(s.counts.talk);
-
-        html += `
-            <tr class="hover:bg-slate-50 transition-colors">
-                <!-- Убрали font-black у имени, сделали font-medium -->
-                <td class="py-3 px-4 font-medium text-slate-700 sticky-col truncate border-r border-slate-100">
-                    ${s.name} <span class="ml-1 text-xs opacity-50">${s.gender === 'girl' ? '👩‍💼' : '👨‍💼'}</span>
-                </td>
-                <td class="py-3 px-3 text-center border-l border-slate-100 bg-slate-50/50">${totalBadge}</td>
-                
-                <td class="py-3 px-2 text-center border-l border-slate-100">${readingBadge}</td>
-                <td class="py-3 px-2 text-center border-l border-slate-100">${renderBadge(s.counts.conv)}</td>
-                <td class="py-3 px-2 text-center border-l border-slate-100">${renderBadge(s.counts.int)}</td>
-                <td class="py-3 px-2 text-center border-l border-slate-100">${renderBadge(s.counts.disc)}</td>
-                <td class="py-3 px-2 text-center border-l border-slate-100">${renderBadge(s.counts.bel)}</td>
-                <td class="py-3 px-2 text-center border-l border-slate-100">${talkBadge}</td>
-                
-                <td class="py-3 px-4 text-right border-l border-slate-100">${lastDateStr}</td>
+        const expanded = expandedStudents.has(student.id);
+        return `
+            <tr class="align-middle hover:bg-slate-50">
+                <th scope="row" class="px-3 py-2 sm:px-4">
+                    <button type="button" class="history-toggle inline-flex min-h-10 items-center gap-1.5 rounded px-1 text-left font-semibold text-slate-800 hover:text-amber-800 focus-visible:outline-amber-700"
+                        data-history-index="${index}" aria-controls="history-${index}" aria-expanded="${expanded}">
+                        <span>${escapeHtml(student.name)}</span>
+                        <svg aria-hidden="true" class="h-4 w-4 shrink-0 text-slate-500" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75"><path d="m5 8 5 5 5-5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
+                </th>
+                <td class="whitespace-nowrap px-2 py-3 text-xs font-medium text-slate-600 sm:text-sm">${lastDate ? `<time datetime="${lastDate}">${dateLabel(lastDate)}</time>` : '—'}</td>
+                <td class="px-3 py-3 text-center font-bold tabular-nums">${history.length}</td>
+                ${categoryKeys.map(key => `<td class="hidden px-2 py-3 text-center tabular-nums text-slate-600 lg:table-cell">${counts[key] || '—'}</td>`).join('')}
             </tr>
-        `;
-    });
-
-    list.innerHTML = html;
+            <tr id="history-${index}" ${expanded ? '' : 'hidden'}>
+                <td colspan="${columnCount()}" data-stats-span class="bg-slate-50 px-4 py-1 sm:px-6">${expanded ? renderHistory(history, today) : ''}</td>
+            </tr>`;
+    }).join('');
 }

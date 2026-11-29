@@ -56,6 +56,7 @@
             * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
         }
     </style>
+    <link rel="stylesheet" href="ui-corners.css?v=1">
 </head>
 <body class="bg-ui-bg text-slate-800 min-h-screen font-sans relative">
 
@@ -113,8 +114,10 @@
                             <option value="РАЗВИВАЙТЕ ИНТЕРЕС" data-lang="cat_interest">Развивайте интерес</option>
                             <option value="ПОДГОТАВЛИВАЙТЕ УЧЕНИКОВ" data-lang="cat_disciples">Подготавливайте учеников</option>
                             <option value="ОБЪЯСНЯЙТЕ СВОИ ВЗГЛЯДЫ" data-lang="cat_beliefs">Объясняйте свои взгляды</option>
+                            <option value="ЧТО БЫ ВЫ СКАЗАЛИ?" data-lang="cat_discussion">Что бы вы сказали?</option>
                             <option value="РЕЧЬ" id="cat-talk">Речь</option>
                         </select>
+                        <p id="discussion-format" hidden class="mt-1.5 text-xs text-slate-600" data-lang="discussion_format">(5 мин.) Обсуждение.</p>
                     </div>
                     
                     <div class="md:col-span-2">
@@ -151,7 +154,10 @@
 
         <div>
             <div class="flex justify-between items-center mb-4 bg-white p-3 rounded-xl shadow-sm border border-slate-200">
-                <h2 class="text-sm font-black text-slate-800 uppercase tracking-widest pl-2" data-lang="schedule_title">Назначенные задания</h2>
+                <div class="pl-2">
+                    <h2 class="text-sm font-black text-slate-800 uppercase tracking-widest" data-lang="schedule_title">Назначенные задания</h2>
+                    <p class="mt-1 text-xs text-slate-600" data-lang="recent_tasks">Предстоящие задания и история за последние 3 месяца</p>
+                </div>
                 <button onclick="window.print()" class="bg-slate-50 hover:bg-slate-100 text-slate-700 p-2 rounded-lg font-bold transition-colors outline-none shadow-sm border border-slate-200" title="Распечатать бланки">
                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" /></svg>
                 </button>
@@ -170,6 +176,6 @@
 
     <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 w-11/12 max-w-sm z-[100] flex flex-col gap-2 pointer-events-none"></div>
 
-    <script type="module" src="school.js?v=150"></script>
+    <script type="module" src="school.js?v=151"></script>
 </body>
 </html>
