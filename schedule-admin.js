@@ -12,6 +12,7 @@ const dict = {
         "opening_song": "Вступительные слова / Песня", "public_talk": "Публичная речь", "watchtower_study": "Изучение Сторожевой Башни",
         "add_btn": "+ Добавить", "saving": "Сохранение...", "published": "ОПУБЛИКОВАНО", "draft": "ЧЕРНОВИК", "new_schedule": "НОВЫЙ ГРАФИК",
         "success_pub": "График опубликован!", "success_draft": "Черновик сохранен", "error_save": "Ошибка сохранения!",
+        "error_load": "Не удалось загрузить график. Проверьте подключение и обновите страницу.",
         "confirm_del": "Точно удалить этот график навсегда?", "success_del": "График успешно удален!", "error_del": "Ошибка удаления!",
         "part": "Задание", "assistant_short": "Пом:", "conductor": "Ведущий", "reader": "Чтец",
         "attendants_and_sound": "Обслуживание встреч", "attendant": "Распорядители", "sound": "Звук / Видео",
@@ -27,6 +28,7 @@ const dict = {
         "opening_song": "Úvodní slova / Píseň", "public_talk": "Veřejná přednáška", "watchtower_study": "Studium Strážné věže",
         "add_btn": "+ Přidat", "saving": "Ukládání...", "published": "PUBLIKOVÁNO", "draft": "KONCEPT", "new_schedule": "NOVÝ ROZVRH",
         "success_pub": "Rozvrh byl publikován!", "success_draft": "Koncept byl uložen", "error_save": "Chyba při ukládání!",
+        "error_load": "Rozvrh se nepodařilo načíst. Zkontrolujte připojení a obnovte stránku.",
         "confirm_del": "Opravdu chcete tento rozvrh trvale smazat?", "success_del": "Rozvrh byl úspěšně smazán!", "error_del": "Chyba při mazání!",
         "part": "Úkol", "assistant_short": "Pom:", "conductor": "Předsedající", "reader": "Čte",
         "attendants_and_sound": "Zajištění shromáždění", "attendant": "Pořadatelé", "sound": "Zvuk / Video",
@@ -87,6 +89,28 @@ getDoc(doc(db, "users", userId)).then(docSnap => {
 
 let ministryParts = [];
 let livingParts = [];
+let scheduleLoadVersion = 0;
+let loadedSchedule = null;
+let scheduleBusy = false;
+
+function updateScheduleControls() {
+    const disabled = !loadedSchedule || scheduleBusy;
+    document.getElementById('schedule-form').inert = disabled;
+    for (const id of ['save-draft-btn', 'publish-btn', 'delete-btn', 'print-btn']) {
+        document.getElementById(id).disabled = disabled;
+    }
+    document.getElementById('week-selector').disabled = scheduleBusy;
+    document.getElementById('schedule-lang').disabled = scheduleBusy;
+}
+
+function getLoadedSchedule() {
+    if (!loadedSchedule || scheduleBusy) return null;
+    const weekIdRaw = document.getElementById('week-selector').value;
+    const scheduleLang = document.getElementById('schedule-lang').value || 'ru';
+    return loadedSchedule.weekIdRaw === weekIdRaw && loadedSchedule.scheduleLang === scheduleLang
+        ? loadedSchedule
+        : null;
+}
 
 function getISOWeekString(dateObj) {
     const d = new Date(Date.UTC(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate()));
@@ -112,6 +136,7 @@ function getNextWeekRaw(currentWeekRaw, offsetWeeks) {
 }
 
 async function loadSchedule() {
+    if (scheduleBusy) return;
     const weekSelector = document.getElementById('week-selector');
     if(!weekSelector) return;
     
@@ -123,16 +148,25 @@ async function loadSchedule() {
     }
 
     const scheduleLang = document.getElementById('schedule-lang').value || 'ru';
-    const weekId = `${weekIdRaw}-${scheduleLang}`; 
+    const weekId = `${weekIdRaw}-${scheduleLang}`;
+    const loadVersion = ++scheduleLoadVersion;
+    loadedSchedule = null;
+    updateScheduleControls();
 
     document.querySelectorAll('.jw-input').forEach(input => input.value = '');
     ministryParts = [];
     livingParts = [];
+    renderMinistryParts();
+    renderLivingParts();
     document.getElementById('save-status').innerText = "...";
 
     try {
         const q = query(collection(db, "personal_tasks"), where("weekId", "==", weekIdRaw));
-        const tasksSnap = await getDocs(q);
+        const [tasksSnap, docSnap] = await Promise.all([
+            getDocs(q),
+            getDoc(doc(db, "meeting_schedules", weekId))
+        ]);
+        if (loadVersion !== scheduleLoadVersion) return;
         
         let fetchedMinistryParts = [];
         let fetchedReadingName = '';
@@ -163,8 +197,6 @@ async function loadSchedule() {
             });
         }
 
-        const docSnap = await getDoc(doc(db, "meeting_schedules", weekId));
-        
         if (docSnap.exists()) {
             const d = docSnap.data();
             
@@ -228,13 +260,23 @@ async function loadSchedule() {
         }
         renderMinistryParts();
         renderLivingParts();
-        updateNumeration(); 
-    } catch(e) { console.error(e); }
+        updateNumeration();
+        loadedSchedule = { weekIdRaw, scheduleLang, weekId };
+        updateScheduleControls();
+    } catch (e) {
+        if (loadVersion !== scheduleLoadVersion) return;
+        console.error(e);
+        const status = document.getElementById('save-status');
+        status.innerText = window.t('error_load');
+        status.classList.replace('text-emerald-500', 'text-slate-400');
+        window.showToast(status.innerText);
+    }
 }
 
 window.loadSchedule = loadSchedule;
 
 window.changeWeek = (offset) => {
+    if (scheduleBusy) return;
     const input = document.getElementById('week-selector');
     if (!input.value) return;
     const currentDate = getDateFromWeekString(input.value);
@@ -369,18 +411,11 @@ function renderLivingParts() {
 }
 
 window.saveSchedule = async (isPublished) => {
-    const weekIdRaw = document.getElementById('week-selector').value;
-    const scheduleLang = document.getElementById('schedule-lang').value || 'ru';
-    if(!weekIdRaw) return;
-
-    const weekId = `${weekIdRaw}-${scheduleLang}`; 
+    const schedule = getLoadedSchedule();
+    if (!schedule) return;
+    const { weekIdRaw, scheduleLang, weekId } = schedule;
 
     saveLivingState();
-
-    const btn = isPublished ? document.getElementById('publish-btn') : document.getElementById('save-draft-btn');
-    const originalSvg = btn.innerHTML;
-    btn.innerHTML = `<svg class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>`;
-    btn.disabled = true;
 
     const scheduleData = {
         weekId: weekId, 
@@ -418,6 +453,12 @@ window.saveSchedule = async (isPublished) => {
         duty_sound_2: document.getElementById('duty-sound-2').value.trim(),
     };
 
+    const btn = isPublished ? document.getElementById('publish-btn') : document.getElementById('save-draft-btn');
+    const originalSvg = btn.innerHTML;
+    btn.innerHTML = `<svg class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>`;
+    scheduleBusy = true;
+    updateScheduleControls();
+
     try {
         await setDoc(doc(db, "meeting_schedules", weekId), scheduleData);
         window.showToast(isPublished ? window.t('success_pub') : window.t('success_draft'));
@@ -427,29 +468,34 @@ window.saveSchedule = async (isPublished) => {
         
         document.getElementById('delete-btn').classList.remove('hidden');
         document.getElementById('delete-btn').classList.add('inline-flex');
-    } catch (e) { alert(window.t('error_save')); }
-    
-    btn.innerHTML = originalSvg;
-    btn.disabled = false;
+    } catch (e) {
+        alert(window.t('error_save'));
+    } finally {
+        btn.innerHTML = originalSvg;
+        scheduleBusy = false;
+        updateScheduleControls();
+    }
 };
 
 window.deleteSchedule = async () => {
-    const weekIdRaw = document.getElementById('week-selector').value;
-    const scheduleLang = document.getElementById('schedule-lang').value || 'ru';
-    if(!weekIdRaw) return;
-    const weekId = `${weekIdRaw}-${scheduleLang}`;
+    const schedule = getLoadedSchedule();
+    if (!schedule || !confirm(window.t('confirm_del'))) return;
+    const { weekId, weekIdRaw } = schedule;
 
-    if(confirm(window.t('confirm_del'))) {
-        try {
-            await deleteDoc(doc(db, "meeting_schedules", weekId));
-            await deleteDoc(doc(db, "meeting_schedules", weekIdRaw)); 
-            
-            window.showToast(window.t('success_del'));
-            window.loadSchedule(); 
-        } catch(e) {
-            alert(window.t('error_del'));
-        }
+    scheduleBusy = true;
+    updateScheduleControls();
+    try {
+        await deleteDoc(doc(db, "meeting_schedules", weekId));
+        await deleteDoc(doc(db, "meeting_schedules", weekIdRaw));
+        window.showToast(window.t('success_del'));
+    } catch (e) {
+        alert(window.t('error_del'));
+        return;
+    } finally {
+        scheduleBusy = false;
+        updateScheduleControls();
     }
+    window.loadSchedule();
 };
 
 function formatWeekForPrint(weekStr) {
@@ -584,19 +630,21 @@ function buildCompactWeekHtml(data, weekRaw, isLast = false) {
 }
 
 window.printSchedule = async () => {
+    const schedule = getLoadedSchedule();
+    if (!schedule) return;
     saveLivingState(); 
 
     const btn = document.getElementById('print-btn');
     const oldHtml = btn.innerHTML;
     btn.innerHTML = `<svg class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>`;
-    btn.disabled = true;
+    scheduleBusy = true;
+    updateScheduleControls();
 
     try {
-        const week1Raw = document.getElementById('week-selector').value;
+        const { weekIdRaw: week1Raw, scheduleLang: lang } = schedule;
         const week2Raw = getNextWeekRaw(week1Raw, 1);
         const week3Raw = getNextWeekRaw(week1Raw, 2);
         const week4Raw = getNextWeekRaw(week1Raw, 3);
-        const lang = document.getElementById('schedule-lang').value || 'ru';
 
         const week1Data = {
             mw_chairman_name: document.getElementById('mw-chairman-name').value.trim(),
@@ -643,16 +691,14 @@ window.printSchedule = async () => {
 
         document.getElementById('print-area').innerHTML = printHtml;
 
-        setTimeout(() => {
-            window.print();
-            btn.innerHTML = oldHtml;
-            btn.disabled = false;
-        }, 500);
-
+        await new Promise(resolve => setTimeout(resolve, 500));
+        window.print();
     } catch (e) {
         console.error(e);
         alert("Ошибка сети. Попробуйте еще раз.");
+    } finally {
         btn.innerHTML = oldHtml;
-        btn.disabled = false;
+        scheduleBusy = false;
+        updateScheduleControls();
     }
 };

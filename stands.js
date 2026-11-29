@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
-import { getFirestore, collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, query, where } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+import { getFirestore, collection, onSnapshot, doc, getDoc, query, where, runTransaction } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 
 const dict = {
     ru: {
@@ -13,6 +13,9 @@ const dict = {
         "access_denied": "У вас нет доступа к расписанию стендов.",
         "confirm_cancel": "Отменить эту запись?",
         "success": "Успешно!",
+        "slot_taken": "Это место уже занято. Выберите другое.",
+        "slot_blocked": "Запись на это время закрыта.",
+        "booking_changed": "Запись уже изменилась. Проверьте расписание.",
         "error_network": "Ошибка сети",
         "not_serving": "Не служим",
         "months": ["Янв", "Фев", "Мар", "Апр", "Май", "Июн", "Июл", "Авг", "Сен", "Окт", "Ноя", "Дек"],
@@ -29,6 +32,9 @@ const dict = {
         "access_denied": "Nemáte přístup k rozvrhu stojanů.",
         "confirm_cancel": "Zrušit tento zápis?",
         "success": "Úspěšně!",
+        "slot_taken": "Toto místo je už obsazené. Vyberte jiné.",
+        "slot_blocked": "Na tento čas se už nelze zapsat.",
+        "booking_changed": "Zápis se mezitím změnil. Zkontrolujte rozvrh.",
         "error_network": "Chyba sítě",
         "not_serving": "Nesloužíme",
         "months": ["Led", "Úno", "Bře", "Dub", "Kvě", "Čvn", "Čvc", "Srp", "Zář", "Říj", "Lis", "Pro"],
@@ -88,8 +94,6 @@ let selectedDateStr = "";
 let activeLocation = "ML - CupVital"; 
 let unsubscribeSlots = null;
 let unsubscribeSettings = null;
-let currentSlotsData = {};
-let currentBlockedSlots = [];
 
 // НОВОЕ ВРЕМЯ 06:00 - 20:00 (Полностью совпадает с админкой)
 const TIME_SLOTS = [
@@ -156,31 +160,47 @@ function updateDateDisplay(dayNum, monthName, dayName) {
 }
 
 function loadData() {
+    if (!selectedDateStr) return;
     if (unsubscribeSlots) unsubscribeSlots();
     if (unsubscribeSettings) unsubscribeSettings();
-    
-    document.getElementById('slots-container').innerHTML = `<p class="text-center py-10 text-slate-400 italic text-sm">${window.t('loading')}</p>`;
-    
+
+    const container = document.getElementById('slots-container');
+    const showStatus = (key) => {
+        container.innerHTML = `<p class="text-center py-10 text-slate-400 italic text-sm">${window.t(key)}</p>`;
+    };
+    showStatus('loading');
+
+    let slotsData = null;
+    let blockedSlots = null;
+    let loadFailed = false;
+    const renderWhenReady = () => {
+        if (!loadFailed && slotsData && blockedSlots) renderTable(slotsData, blockedSlots);
+    };
+    const showLoadError = () => {
+        loadFailed = true;
+        showStatus('error_network');
+    };
+
     const settingsDocId = `${selectedDateStr}_${activeLocation.replace(/\s+/g, '')}`;
-    
+
     unsubscribeSettings = onSnapshot(doc(db, "stand_settings", settingsDocId), (docSnap) => {
-        currentBlockedSlots = docSnap.exists() ? (docSnap.data().blocked || []) : [];
-        renderTable(); 
-    });
+        blockedSlots = docSnap.data()?.blocked || [];
+        renderWhenReady();
+    }, showLoadError);
 
     const q = query(collection(db, "stands"), where("date", "==", selectedDateStr), where("location", "==", activeLocation));
     unsubscribeSlots = onSnapshot(q, (snapshot) => {
-        currentSlotsData = {};
+        slotsData = {};
         snapshot.forEach(docSnap => {
             const data = docSnap.data();
-            if (!currentSlotsData[data.time]) currentSlotsData[data.time] = {};
-            currentSlotsData[data.time][data.slot] = { id: docSnap.id, ...data };
+            if (!slotsData[data.time]) slotsData[data.time] = {};
+            slotsData[data.time][data.slot] = { id: docSnap.id, ...data };
         });
-        renderTable();
-    });
+        renderWhenReady();
+    }, showLoadError);
 }
 
-function renderTable() {
+function renderTable(slotsData, blockedSlots) {
     const container = document.getElementById('slots-container');
     let html = '';
     
@@ -190,7 +210,7 @@ function renderTable() {
                     <span class="text-[10px] md:text-xs font-black text-slate-600 tracking-wide">${time.replace(' - ', '<br>')}</span>
                  </div>`;
         
-        if (currentBlockedSlots.includes(time)) {
+        if (blockedSlots.includes(time)) {
             html += `
                 <div class="w-3/4 flex-grow p-2">
                     <div class="w-full h-full min-h-[36px] bg-slate-100 border border-slate-200 text-slate-400 rounded-md flex items-center justify-center text-[10px] md:text-xs font-black uppercase tracking-widest">
@@ -200,7 +220,7 @@ function renderTable() {
             `;
         } else {
             for (let slot = 1; slot <= 2; slot++) {
-                const shift = currentSlotsData[time] ? currentSlotsData[time][slot] : null;
+                const shift = slotsData[time]?.[slot];
                 let cellHtml = '';
                 
                 if (!shift) {
@@ -233,28 +253,40 @@ function renderTable() {
 }
 
 window.toggleSlot = async (time, slot, existingDocId) => {
+    const date = selectedDateStr;
+    const location = activeLocation;
+    if (!date || (existingDocId && !confirm(window.t('confirm_cancel')))) return;
+
+    const settingsId = `${date}_${location.replace(/\s+/g, '')}`;
+    const slotId = existingDocId || `${settingsId}_${time.replace(/\s/g, '')}_${slot}`;
+    const slotRef = doc(db, "stands", slotId);
+
     try {
-        if (existingDocId) {
-            if (confirm(window.t('confirm_cancel'))) {
-                await deleteDoc(doc(db, "stands", existingDocId));
-                window.showToast(window.t('success'));
+        const result = await runTransaction(db, async (transaction) => {
+            const booking = await transaction.get(slotRef);
+
+            if (existingDocId) {
+                if (booking.data()?.userId !== userId) return 'booking_changed';
+                transaction.delete(slotRef);
+                return 'success';
             }
-        } else {
-            const safeLoc = activeLocation.replace(/\s+/g, '');
-            const safeTime = time.replace(/\s/g, '');
-            const docId = `${selectedDateStr}_${safeLoc}_${safeTime}_${slot}`;
-            
-            await setDoc(doc(db, "stands", docId), {
-                date: selectedDateStr,
-                location: activeLocation,
-                time: time,
-                slot: slot,
-                userId: userId,
-                userName: userName,
+            if (booking.exists()) return 'slot_taken';
+
+            const settings = await transaction.get(doc(db, "stand_settings", settingsId));
+            if (settings.data()?.blocked?.includes(time)) return 'slot_blocked';
+
+            transaction.set(slotRef, {
+                date,
+                location,
+                time,
+                slot,
+                userId,
+                userName,
                 createdAt: new Date().toISOString()
             });
-            window.showToast(window.t('success'));
-        }
+            return 'success';
+        });
+        window.showToast(window.t(result));
     } catch (e) {
         alert(window.t('error_network'));
     }
