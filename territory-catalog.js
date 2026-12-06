@@ -1,10 +1,10 @@
 import { addTerritoryBasemap } from './territory-basemap.js?v=1';
-import { createTerritoryLocation } from './territory-location.js?v=1';
+import { createTerritoryLocation } from './territory-location.js?v=2';
 
 const colors = {
-    available: { line: '#15803d', card: 'bg-green-50 text-green-950' },
-    waiting: { line: '#64748b', card: 'bg-slate-100 text-slate-900' },
-    active: { line: '#c2410c', card: 'bg-orange-50 text-orange-950' }
+    available: { line: '#287259', card: 'territory-card-available' },
+    waiting: { line: '#64748b', card: 'territory-card-waiting' },
+    active: { line: '#b45330', card: 'territory-card-active' }
 };
 const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => entities[character]);
@@ -46,7 +46,7 @@ export function createTerritoryCatalog({ boundary, load, assign, notify, transla
     }
 
     function claimButton(territory) {
-        return territory.status === 'available' ? `<button type="button" data-claim="${territory.number}" class="min-h-10 rounded-lg bg-green-700 px-3 text-xs font-semibold text-white hover:bg-green-800">${translate('territory_claim')}</button>` : '';
+        return territory.status === 'available' ? `<button type="button" data-claim="${territory.number}" class="territory-claim min-h-10 rounded-lg px-3 text-xs font-semibold">${translate('territory_claim')}</button>` : '';
     }
 
     function renderList() {
@@ -58,7 +58,7 @@ export function createTerritoryCatalog({ boundary, load, assign, notify, transla
             return `<article data-territory-status="${territory.status}" class="flex min-w-0 flex-col justify-between gap-2 rounded-lg p-3 ${colors[territory.status].card}">
                 <div class="min-w-0">
                     <h3 class="break-words text-sm font-bold">№ ${territory.number}${territory.city ? ` · ${escape(territory.city)}` : ''}</h3>
-                    <p class="mt-1 break-words text-xs font-medium">${escape(statusText(territory))}</p>
+                    ${territory.status !== 'available' ? `<p class="mt-1 break-words text-xs font-medium">${escape(statusText(territory))}</p>` : ''}
                 </div>
                 ${geoLink || territory.status === 'available' ? `<div class="flex flex-wrap gap-2">${geoLink}${claimButton(territory)}</div>` : ''}
             </article>`;
@@ -69,8 +69,10 @@ export function createTerritoryCatalog({ boundary, load, assign, notify, transla
         if (!map) {
             map = L.map('available-terr-map').setView([49.974, 12.700], 12);
             addTerritoryBasemap(map, id('available-aerial-view'), translate);
-            mapLocation = createTerritoryLocation(map, id('available-location-btn'), id('available-location-status'), translate);
+            mapLocation = createTerritoryLocation(map, id('available-location-btn'), id('available-location-status'), translate, id('available-recenter-btn'));
+            map.on('zoomend', () => map.getContainer().classList.toggle('territory-overview', map.getZoom() < 13));
         }
+        mapLocation.stop();
         mapLayers?.remove();
         mapLayers = L.layerGroup().addTo(map);
         polygons.clear();
@@ -80,12 +82,12 @@ export function createTerritoryCatalog({ boundary, load, assign, notify, transla
             if (!Array.isArray(territory.polygon) || territory.polygon.length < 3) continue;
             const color = colors[territory.status].line;
             const layer = L.polygon(territory.polygon.map(point => [point.lat, point.lng]), {
-                color, weight: 3, fillColor: color, fillOpacity: 0.26
+                color, weight: 3, dashArray: '6 5', fillColor: color, fillOpacity: 0.20
             }).addTo(mapLayers);
             const content = document.createElement('div');
             content.className = 'min-w-[7rem] break-words text-slate-800';
             content.innerHTML = `<strong>№ ${territory.number}${territory.city ? ` · ${escape(territory.city)}` : ''}</strong>
-                <p>${escape(statusText(territory))}</p>${claimButton(territory)}`;
+                ${territory.status === 'available' ? `<div class="mt-2">${claimButton(territory)}</div>` : `<p>${escape(statusText(territory))}</p>`}`;
             content.querySelector('[data-claim]')?.addEventListener('click', event => claim(event.currentTarget));
             layer.bindPopup(content);
             layer.bindTooltip(String(territory.number), {
@@ -94,7 +96,7 @@ export function createTerritoryCatalog({ boundary, load, assign, notify, transla
             polygons.set(territory.number, layer);
             polygonBounds.extend(layer.getBounds());
         }
-        if (polygonBounds.isValid()) mapLocation.setBounds(polygonBounds);
+        map.getContainer().classList.toggle('territory-overview', map.getZoom() < 13);
     }
 
     function showView(showMap, number) {

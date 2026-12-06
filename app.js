@@ -3,11 +3,11 @@ import { getFirestore, collection, onSnapshot, doc, getDocs, setDoc, addDoc, del
 import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-storage.js";
 import { getMessaging, getToken, onMessage } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-messaging.js";
 import { getDiscussionFormat, getSchoolTaskTitle, getSchoolTaskType } from './school-tasks.js?v=1';
-import { createTerritoryLocation } from './territory-location.js?v=1';
+import { createTerritoryLocation } from './territory-location.js?v=2';
 import { formatWeek, localCalendarDay, offsetWeek, parseScheduleId, weekIdForDay } from './schedule-weeks.js?v=1';
 import { describeTerritories } from './territory-status.js?v=1';
 import { addTerritoryBasemap } from './territory-basemap.js?v=1';
-import { createTerritoryCatalog } from './territory-catalog.js?v=1';
+import { createTerritoryCatalog } from './territory-catalog.js?v=2';
 
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').then(reg => {
@@ -48,10 +48,10 @@ const dict = {
         "cleaning_weekend": "Уборка в эти выходные!", "no_active_territories": "У вас пока нет активных участков", "territory_num": "Участок №",
         "territory_no_map": "Для этого участка ещё не нарисована карта.",
         "territory_map_unavailable": "Карта не загрузилась. Попробуйте обновить страницу.",
-        "territory_my_location": "Моё местоположение",
+        "territory_my_location": "Моё местоположение", "territory_recenter": "К моей точке",
         "territory_hide_location": "Скрыть моё местоположение",
         "territory_location_loading": "Определяем местоположение…",
-        "territory_location_accuracy": "Синяя точка — вы. Точность около {meters} м.",
+        "territory_location_accuracy": "Точность ≈ {meters} м",
         "territory_location_denied": "Разрешите доступ к местоположению в настройках браузера.",
         "territory_location_unavailable": "Местоположение недоступно. Проверьте настройки устройства.",
         "territory_location_timeout": "Не удалось определить местоположение вовремя. Попробуйте ещё раз.",
@@ -123,10 +123,10 @@ const dict = {
         "no_active_territories": "Zatím nemáte žádné aktivní obvody", "territory_num": "Obvod č.",
         "territory_no_map": "Pro tento obvod zatím není mapa.",
         "territory_map_unavailable": "Mapu se nepodařilo načíst. Zkuste obnovit stránku.",
-        "territory_my_location": "Moje poloha",
+        "territory_my_location": "Moje poloha", "territory_recenter": "Vycentrovat na mou polohu",
         "territory_hide_location": "Skrýt moji polohu",
         "territory_location_loading": "Zjišťujeme vaši polohu…",
-        "territory_location_accuracy": "Modrá tečka ukazuje vaši polohu. Přesnost je přibližně {meters} m.",
+        "territory_location_accuracy": "Přesnost ≈ {meters} m",
         "territory_location_denied": "Povolte přístup k poloze v nastavení prohlížeče.",
         "territory_location_unavailable": "Poloha není dostupná. Zkontrolujte nastavení zařízení.",
         "territory_location_timeout": "Polohu se nepodařilo zjistit včas. Zkuste to znovu.",
@@ -2403,11 +2403,12 @@ window.openTerritoryMap = (numStr) => {
             territoryMap,
             document.getElementById('territory-location-btn'),
             document.getElementById('territory-location-status'),
-            window.t
+            window.t,
+            document.getElementById('territory-recenter-btn')
         );
     }
 
-    territoryLocation.setBounds(bounds);
+    territoryLocation.stop();
     territoryOutline?.remove();
     territoryOutline = L.polygon(points, {
         color: '#059669', weight: 3, fillOpacity: 0.14, interactive: false
