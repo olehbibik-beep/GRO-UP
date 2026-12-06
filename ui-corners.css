@@ -10,3 +10,25 @@
 :is(a, button, input, select, textarea, [onclick], [role="button"]).rounded-full {
     border-radius: 6px !important;
 }
+
+:where(button, a[role="button"], input[type="button"], input[type="submit"],
+    table, thead, tbody, tfoot, tr, th, td, dialog, [role="dialog"], [id$="-modal"] > :first-child,
+    .leaflet-bar, .leaflet-popup-content-wrapper) {
+    border-width: 0 !important;
+}
+
+:is(div, section):has(> table), :is(div, section):has(> div.overflow-x-auto > table) {
+    border-width: 0 !important;
+}
+
+#take-terr-modal [hidden] { display: none !important; }
+.territory-view-choice[aria-pressed="true"] { background: #1e293b; color: white; }
+.territory-number-label {
+    border: 0;
+    border-radius: 4px;
+    box-shadow: none;
+    padding: 1px 5px;
+    color: #0f172a;
+    font-weight: 700;
+}
+.territory-number-label::before { display: none; }

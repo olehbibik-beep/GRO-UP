@@ -233,7 +233,7 @@
             lastTouchEnd = now;
         }, { passive: false });
     </script>
-    <link rel="stylesheet" href="ui-corners.css?v=1">
+    <link rel="stylesheet" href="ui-corners.css?v=2">
 </head>
 <body class="bg-ui-bg h-[100dvh] font-sans text-slate-800 overflow-hidden flex flex-col md:flex-row w-full">
 
@@ -654,30 +654,32 @@
         </div>
     </div>
 
-    <div id="take-terr-modal" class="fixed inset-0 bg-slate-900/80 z-[70] hidden items-center justify-center p-4 backdrop-blur-sm" onclick="window.closeModals()">
-        <div class="bg-white w-full max-w-md md:max-w-3xl rounded-2xl p-2 md:p-3 relative border border-slate-200 h-[85vh] flex flex-col shadow-2xl" onclick="event.stopPropagation()">
-            <div class="flex justify-between items-center px-2 pt-1 pb-3 mb-2 border-b border-slate-100 shrink-0">
-                <h2 class="text-lg font-black text-slate-800 flex items-center gap-2">
-                    <svg class="w-5 h-5 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" /></svg>
-                    Свободные участки
-                </h2>
-                <div class="flex items-center gap-2">
-                    <button onclick="window.toggleAvailableView()" id="toggle-terr-view-btn" class="hidden bg-slate-100 hover:bg-slate-200 text-slate-600 font-black text-[10px] uppercase tracking-widest py-1.5 px-3 rounded-lg transition-colors outline-none flex items-center gap-1.5 border border-slate-200">
-                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" /></svg> 
-                        Списком
-                    </button>
-                    <button onclick="window.closeTakeTerrModal()" class="text-slate-400 hover:text-slate-600 bg-slate-100 hover:bg-slate-200 w-8 h-8 rounded-full flex items-center justify-center transition-colors outline-none font-black text-lg pb-1 shrink-0">×</button>
+    <div id="take-terr-modal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-900/70 p-2 backdrop-blur-sm sm:p-4" onclick="if (event.target === this) window.closeTakeTerrModal()">
+        <section role="dialog" aria-modal="true" aria-labelledby="territory-catalog-title" class="flex h-[86vh] max-h-[86dvh] w-full max-w-3xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
+            <header class="flex shrink-0 items-center justify-between gap-2 px-3 py-2 sm:px-4">
+                <h2 id="territory-catalog-title" class="text-lg font-black text-slate-800" data-lang="territory_catalog_title">Взять участок</h2>
+                <button type="button" onclick="window.closeTakeTerrModal()" class="min-h-10 min-w-10 rounded-lg bg-slate-100 text-lg text-slate-700" aria-label="×">×</button>
+            </header>
+            <div class="flex shrink-0 flex-wrap gap-1.5 px-3 pb-2 sm:px-4">
+                <button type="button" id="show-territory-map" aria-pressed="false" class="territory-view-choice min-h-10 rounded-lg bg-slate-100 px-3 text-sm font-semibold text-slate-700 disabled:opacity-50" data-lang="territory_map_view">Карта</button>
+                <button type="button" id="show-territory-list" aria-pressed="true" class="territory-view-choice min-h-10 rounded-lg bg-slate-100 px-3 text-sm font-semibold text-slate-700" data-lang="territory_list_view">Список</button>
+            </div>
+            <p id="territory-catalog-status" role="status" class="shrink-0 px-3 py-2 text-sm text-slate-600 empty:hidden sm:px-4"></p>
+            <div id="available-terr-list" class="grid min-h-0 flex-1 auto-rows-min grid-cols-1 gap-2 overflow-auto overscroll-contain px-3 pb-3 sm:grid-cols-2 sm:px-4"></div>
+            <div id="available-terr-map-container" hidden class="flex min-h-0 flex-1 flex-col overflow-hidden">
+                <div class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-xs font-medium text-slate-700 sm:px-4">
+                    <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-green-700" aria-hidden="true"></span><span data-lang="territory_available">Можно взять</span></span>
+                    <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-slate-500" aria-hidden="true"></span><span data-lang="territory_waiting">Ждёт</span></span>
+                    <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-orange-700" aria-hidden="true"></span><span data-lang="territory_active">В работе</span></span>
+                </div>
+                <div id="available-terr-map" class="z-0 min-h-0 w-full flex-1 bg-slate-100"></div>
+                <div class="flex shrink-0 flex-wrap items-center gap-2 bg-white px-3 py-2 sm:px-4">
+                    <button type="button" id="available-aerial-view" aria-pressed="false" class="territory-view-choice min-h-10 rounded-lg bg-slate-100 px-3 text-xs font-semibold text-slate-800" data-lang="territory_aerial_view">Спутник</button>
+                    <button type="button" id="available-location-btn" aria-pressed="false" class="territory-view-choice min-h-10 rounded-lg bg-sky-100 px-3 text-xs font-semibold text-sky-900"><span data-lang="territory_my_location">Моё местоположение</span></button>
+                    <p id="available-location-status" role="status" class="max-w-full text-xs text-slate-600 empty:hidden"></p>
                 </div>
             </div>
-            <div class="flex-grow flex flex-col relative w-full h-full">
-                <div id="available-terr-list" class="hidden overflow-y-auto w-full h-full flex-grow pr-2 custom-scrollbar pb-24 transition-opacity bg-white rounded-xl">
-                    <p class="text-xs italic text-slate-400 text-center py-4">Загрузка свободных участков...</p>
-                </div>
-                <div id="available-terr-map-container" class="w-full h-full flex-grow bg-slate-100 rounded-xl border border-slate-200 overflow-hidden">
-                    <div id="available-terr-map" class="w-full h-full"></div>
-                </div>
-            </div>
-        </div>
+        </section>
     </div>
 
     <div id="terr-map-modal" class="fixed inset-0 bg-slate-900/80 z-[160] hidden flex-col items-center justify-center p-2 md:p-4 backdrop-blur-sm" onclick="window.closeTerritoryMap()">
@@ -691,6 +693,7 @@
             </div>
             <div id="user-view-map" class="w-full flex-1 min-h-0 bg-slate-100 z-0"></div>
             <div class="flex flex-wrap items-center gap-x-3 gap-y-2 bg-white px-3 py-2.5 sm:px-4">
+                <button type="button" id="territory-aerial-view" aria-pressed="false" class="territory-view-choice min-h-10 rounded-lg bg-slate-100 px-3 text-sm font-semibold text-slate-800" data-lang="territory_aerial_view">Спутник</button>
                 <button type="button" id="territory-location-btn" aria-pressed="false" class="inline-flex min-h-10 items-center gap-2 rounded-lg bg-sky-100 px-3 text-sm font-semibold text-sky-900 transition-colors hover:bg-sky-200 aria-pressed:bg-sky-700 aria-pressed:text-white">
                     <svg aria-hidden="true" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path stroke-linecap="round" d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
                     <span data-lang="territory_my_location">Моё местоположение</span>
@@ -743,7 +746,7 @@
         </div>
     </div>
     
-    <script type="module" src="app.js?v=886"></script>
+    <script type="module" src="app.js?v=887"></script>
     <div id="full-calendar-modal" class="fixed inset-0 bg-slate-900/60 z-[160] hidden items-center justify-center p-2 md:p-4 backdrop-blur-sm transition-opacity" onclick="window.closeFullCalendarModal()">
         <div class="bg-ui-bg w-full max-w-lg rounded-2xl flex flex-col relative overflow-hidden shadow-2xl h-[90vh] md:h-auto md:max-h-[90vh]" onclick="event.stopPropagation()">
             
