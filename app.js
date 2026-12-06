@@ -4,6 +4,7 @@ import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstati
 import { getMessaging, getToken, onMessage } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-messaging.js";
 import { getDiscussionFormat, getSchoolTaskTitle, getSchoolTaskType } from './school-tasks.js?v=1';
 import { createTerritoryLocation } from './territory-location.js?v=1';
+import { formatWeek, localCalendarDay, parseScheduleId, weekIdForDay } from './schedule-weeks.js?v=1';
 
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').then(reg => {
@@ -85,7 +86,7 @@ const dict = {
         "christian_living": "Христианская жизнь", "congregation_bible_study": "Изучение Библии", "reader": "Чтец",
         "closing_prayer": "Заключительная молитва", "part": "Задание", "start_conversation": "Начинайте разговор",
         "develop_interest": "Развивайте интерес", "make_disciples": "Подготавливайте учеников", "explain_beliefs": "Объясняйте свои взгляды",
-        "local_needs": "Местные потребности", "current_week": "АКТУАЛЬНАЯ", "future_week": "БУДУЩАЯ",
+        "local_needs": "Местные потребности", "current_week": "АКТУАЛЬНАЯ", "future_week": "БУДУЩАЯ", "past_week": "ПРОШЛАЯ", "week_midweek": "Встреча в будни",
         "public_talk": "Публичная речь", "weekend_meeting": "Выходные (Публичная речь)", "watchtower_study": "Изучение Сторожевой Башни", "opening_song": "Вступительные слова / Песня",
         "duties_schedule": "График дежурств", "new_message": "Новое сообщение", "msg_understood": "Понятно",
         "dow_1": "ПН", "dow_2": "ВТ", "dow_3": "СР", "dow_4": "ЧТ", "dow_5": "ПТ", "dow_6": "СБ", "dow_7": "ВС"
@@ -149,7 +150,7 @@ const dict = {
         "christian_living": "Křesťanský život", "congregation_bible_study": "Sborové studium Bible", "reader": "Čte",
         "closing_prayer": "Závěrečná modlitba", "part": "Úkol", "start_conversation": "Zahájení rozhovoru",
         "develop_interest": "Rozvíjení zájmu", "make_disciples": "Činění učedníků", "explain_beliefs": "Vysvětlování své víry",
-        "local_needs": "Místní potřeby", "current_week": "AKTUÁLNÍ", "future_week": "BUDOUCÍ",
+        "local_needs": "Místní potřeby", "current_week": "AKTUÁLNÍ", "future_week": "BUDOUCÍ", "past_week": "MINULÝ", "week_midweek": "Shromáždění v týdnu",
         "public_talk": "Veřejná přednáška", "weekend_meeting": "Víkend (Veřejná přednáška)", "watchtower_study": "Studium Strážné věže", "opening_song": "Úvodní slova / Píseň",
         "duties_schedule": "Rozpis služeb", "new_message": "Nová zpráva", "msg_understood": "Rozumím",
         "dow_1": "PO", "dow_2": "ÚT", "dow_3": "ST", "dow_4": "ČT", "dow_5": "PÁ", "dow_6": "SO", "dow_7": "NE"
@@ -1151,45 +1152,14 @@ window.requestStand = async (btn) => {
     } catch (e) { alert(window.t('error_network')); btn.innerText = window.t('stand_apply'); btn.disabled = false; }
 };
 
-function getISOWeekString(dateObj) {
-    const d = new Date(Date.UTC(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate()));
-    d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
-    const yearStart = new Date(Date.UTC(d.getUTCFullYear(),0,1));
-    const weekNo = Math.ceil(( ( (d - yearStart) / 86400000) + 1)/7);
-    return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
-}
-
-function weekToDateString(weekId) {
-    if(!weekId) return "";
-    const [year, weekStr] = weekId.split('-W');
-    const w = parseInt(weekStr, 10);
-    const y = parseInt(year, 10);
-    const simpleDate = new Date(y, 0, 1 + (w - 1) * 7);
-    const day = simpleDate.getDay();
-    const diff = simpleDate.getDate() - day + (day === 0 ? -6 : 1);
-    const monday = new Date(simpleDate.setDate(diff));
-    const sunday = new Date(monday);
-    sunday.setDate(monday.getDate() + 6);
-
-    const m1 = window.t('months') ? window.t('months')[monday.getMonth()] : monday.getMonth()+1;
-    const m2 = window.t('months') ? window.t('months')[sunday.getMonth()] : sunday.getMonth()+1;
-
-    if (monday.getMonth() === sunday.getMonth()) {
-        return `${monday.getDate()} - ${sunday.getDate()} ${m1}`;
-    } else {
-        return `${monday.getDate()} ${m1} - ${sunday.getDate()} ${m2}`;
-    }
-}
-
 // ============================================
 // ГЕНЕРАТОР КАРТОЧЕК РАСПИСАНИЯ
 // ============================================
 function buildScheduleCards(d, myName, currentWeekStr) {
-    const weekLabel = weekToDateString(d.realWeekId || d.weekId);
-    const isCurrentWeek = (d.realWeekId || d.weekId.split('-')[0]+'-'+d.weekId.split('-')[1]) === currentWeekStr;
-    const isPastWeek = (d.realWeekId || d.weekId.split('-')[0]+'-'+d.weekId.split('-')[1]) < currentWeekStr;
-    
-    const weekStatus = isCurrentWeek ? window.t('current_week') : (isPastWeek ? "ПРОШЛАЯ" : window.t('future_week'));
+    const weekLabel = formatWeek(d.realWeekId, localeFormat);
+    const isCurrentWeek = d.realWeekId === currentWeekStr;
+    const isPastWeek = d.realWeekId < currentWeekStr;
+    const weekStatus = window.t(isCurrentWeek ? 'current_week' : isPastWeek ? 'past_week' : 'future_week');
     const statusColor = isCurrentWeek ? 'text-emerald-600' : (isPastWeek ? 'text-slate-400' : 'text-slate-500');
     const pastCardClass = isPastWeek ? 'opacity-50 grayscale' : '';
     
@@ -1413,14 +1383,15 @@ function buildScheduleCards(d, myName, currentWeekStr) {
         <div class="w-[calc(100vw-32px)] md:w-full shrink-0 snap-center snap-always scroll-mt-40 flex flex-col bg-transparent pb-2 px-0 ${pastCardClass} ${isCurrentWeek ? 'current-week-marker' : ''}">
             
             <div class="flex flex-col gap-1 pb-1 mb-2 mx-1">
-                <div class="flex items-center justify-between w-full">
-                    <span class="text-base md:text-lg font-black text-black uppercase tracking-widest">${weekLabel}</span>
+                <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 w-full">
+                    <span class="text-base md:text-lg font-black text-slate-900">${weekLabel}</span>
                     <span class="text-xs md:text-sm font-black ${statusColor} uppercase tracking-widest">${weekStatus}</span>
                 </div>
             </div>
 
             <div class="inner-week-columns flex flex-col md:flex-row gap-0 md:gap-4 w-full px-1">
                 <div class="flex-1 flex flex-col space-y-0 pb-4 md:pb-0">
+                    <h3 class="px-1 pb-1 text-sm font-bold text-slate-700">${window.t('week_midweek')}</h3>
                     ${rowUnnumbered(window.t('chairman'), d.mw_chairman_name)}
                     ${treasuresBlock}
                     ${ministryBlock}
@@ -1628,30 +1599,19 @@ function loadPersonalData() {
             const container = document.getElementById('meeting-program-list');
             if(!container) return;
 
-            let schedulesMap = {};
-            snapshot.forEach(doc => {
-                let id = doc.id;
-                let data = doc.data();
-                data.id = id;
-                
-                let isLegacy = /^\d{4}-W\d{2}$/.test(id);
-                let realWeekId = isLegacy ? id : (id.length > 8 ? id.substring(0, 8) : id);
-                data.realWeekId = realWeekId;
-
-                if (id.endsWith('-' + currentLang)) {
-                    schedulesMap[realWeekId] = data; 
-                } else if (isLegacy && currentLang === 'ru') {
-                    if (!schedulesMap[realWeekId]) {
-                        schedulesMap[realWeekId] = data; 
-                    }
+            const schedulesByWeek = new Map();
+            snapshot.forEach(scheduleDoc => {
+                const scheduleId = parseScheduleId(scheduleDoc.id);
+                if (!scheduleId || scheduleId.language !== currentLang) return;
+                const { weekId, legacy } = scheduleId;
+                if (!legacy || !schedulesByWeek.has(weekId)) {
+                    schedulesByWeek.set(weekId, { ...scheduleDoc.data(), realWeekId: weekId });
                 }
             });
-            
-            let schedules = Object.values(schedulesMap);
-            schedules.sort((a,b) => a.realWeekId.localeCompare(b.realWeekId));
 
-            const currentWeekStr = getISOWeekString(new Date()); 
-            
+            const schedules = [...schedulesByWeek.values()].sort((a, b) => a.realWeekId.localeCompare(b.realWeekId));
+            const currentWeekStr = weekIdForDay(localCalendarDay());
+
             let html = '';
             schedules.forEach(s => {
                 html += buildScheduleCards(s, currentUserData.name, currentWeekStr);

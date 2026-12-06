@@ -74,64 +74,57 @@
 
     <main class="w-full max-w-6xl mx-auto px-4 pt-16 pb-6 no-print">
         
-        <div class="flex flex-col bg-white border border-slate-200 p-4 rounded-xl mb-6 shadow-sm gap-4">
-            <div class="flex items-center justify-between border-b border-slate-100 pb-4">
-                <span class="text-xs font-black uppercase tracking-widest text-slate-500" data-lang="schedule_for">График для:</span>
-                <select id="schedule-lang" onchange="loadSchedule()" class="bg-indigo-50 border border-indigo-200 text-indigo-700 font-black text-sm px-4 py-2 rounded-lg outline-none cursor-pointer shadow-sm">
-                    <option value="ru">RU</option>
-                    <option value="cs">CZ</option>
-                </select>
+        <section class="mb-6 space-y-4 rounded-xl bg-white p-3 shadow-sm sm:p-5" aria-labelledby="schedule-heading">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <h1 id="schedule-heading" class="text-xl font-black text-slate-800" data-lang="program_title">Программа встреч собрания</h1>
+                <label class="flex items-center gap-2 text-sm font-semibold text-slate-600">
+                    <span data-lang="schedule_for">Язык программы</span>
+                    <select id="schedule-lang" onchange="loadSchedule()" class="min-h-10 rounded-lg bg-slate-100 px-2 font-semibold text-slate-800 focus-visible:outline-indigo-500">
+                        <option value="ru">RU</option>
+                        <option value="cs">CZ</option>
+                    </select>
+                </label>
             </div>
 
-            <div class="flex items-center justify-between gap-4 pt-2">
-                <!-- 🔥 Обновленный блок календаря для Android -->
-                <div class="flex items-center justify-center bg-slate-100 rounded-lg p-1">
-                    <button onclick="changeWeek(-1)" class="p-2 text-slate-400 hover:text-slate-800 outline-none">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"></path></svg>
-                    </button>
-                    <input type="week" id="week-selector" onchange="loadSchedule()" class="appearance-none bg-transparent text-sm font-black text-slate-800 text-center outline-none w-32 border-none">
-                    <button onclick="changeWeek(1)" class="p-2 text-slate-400 hover:text-slate-800 outline-none">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"></path></svg>
-                    </button>
+            <div class="rounded-xl bg-slate-100 p-2 sm:p-3">
+                <input type="hidden" id="week-selector">
+                <div class="grid grid-cols-[2.75rem_1fr_2.75rem] items-center gap-1">
+                    <button id="week-prev" type="button" class="min-h-11 rounded-lg bg-white text-xl font-bold text-slate-700 hover:bg-indigo-50" data-aria-lang="prev_week" aria-label="Предыдущая неделя">‹</button>
+                    <div class="min-w-0 px-1 text-center" aria-live="polite">
+                        <p id="selected-week-range" class="text-sm font-bold text-slate-900 sm:text-lg"></p>
+                        <p id="selected-week-number" class="mt-0.5 text-xs font-medium text-slate-600"></p>
+                    </div>
+                    <button id="week-next" type="button" class="min-h-11 rounded-lg bg-white text-xl font-bold text-slate-700 hover:bg-indigo-50" data-aria-lang="next_week" aria-label="Следующая неделя">›</button>
                 </div>
-                
-                <!-- 🔥 Обновленные компактные кнопки-иконки для мобилок -->
-                <div class="flex items-center justify-end gap-2 overflow-x-auto custom-scrollbar pb-1">
-    <span id="save-status" class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mr-1 hidden lg:block">...</span>
-    
-    <!-- 🔥 НОВАЯ КНОПКА: ТИХОЕ СОХРАНЕНИЕ (БЕЗ ПУША) -->
-    <label class="flex items-center justify-center p-2 bg-slate-50 border border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition-colors outline-none rounded-full md:rounded-lg shrink-0 cursor-pointer shadow-sm" title="Не отправлять пуш-уведомление">
-        <input type="checkbox" id="silent-update" class="w-4 h-4 text-emerald-500 bg-white border-slate-300 rounded focus:ring-emerald-500 cursor-pointer">
-        <span class="hidden md:inline ml-1.5 text-[10px] font-bold uppercase tracking-widest">Без пуша</span>
-        <!-- Иконка для мобильных устройств -->
-        <svg class="w-5 h-5 md:hidden ml-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-            <path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18" />
-        </svg>
-    </label>
-
-    <button id="delete-btn" onclick="deleteSchedule()" class="hidden items-center justify-center p-2 text-slate-400 hover:text-red-500 transition-colors outline-none rounded-full hover:bg-slate-100 shrink-0" title="Удалить">
-        <svg class="w-6 h-6 md:w-5 md:h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-        <span class="hidden md:inline ml-1.5 text-sm font-bold" data-lang="btn_delete">Удалить</span>
-    </button>
-
-    <button id="print-btn" onclick="printSchedule()" class="flex items-center justify-center p-2 text-slate-400 hover:text-indigo-500 transition-colors outline-none rounded-full hover:bg-slate-100 shrink-0" title="Печать">
-        <svg class="w-6 h-6 md:w-5 md:h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" /></svg>
-        <span class="hidden md:inline ml-1.5 text-sm font-bold" data-lang="btn_print">Печать</span>
-    </button>
-
-    <button id="save-draft-btn" onclick="saveSchedule(false)" class="flex items-center justify-center p-2 text-slate-400 hover:text-slate-800 transition-colors outline-none rounded-full hover:bg-slate-100 shrink-0" title="Сохранить черновик">
-        <svg class="w-6 h-6 md:w-5 md:h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" /></svg>
-        <span class="hidden md:inline ml-1.5 text-sm font-bold" data-lang="btn_draft">Черновик</span>
-    </button>
-
-    <button id="publish-btn" onclick="saveSchedule(true)" class="flex items-center justify-center p-2 text-emerald-500 hover:text-emerald-600 transition-colors outline-none rounded-full hover:bg-emerald-50 shrink-0" title="Опубликовать">
-        <svg class="w-6 h-6 md:w-5 md:h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
-        <span class="hidden md:inline ml-1.5 text-sm font-bold" data-lang="btn_publish">Опубликовать</span>
-    </button>
-</div>
+                <details id="week-calendar" class="mt-2">
+                    <summary class="w-fit cursor-pointer rounded-lg px-2 py-2 text-sm font-semibold text-indigo-800 hover:bg-indigo-50" data-lang="pick_week">Выбрать неделю в календаре</summary>
+                    <div class="mx-auto mt-2 max-w-md rounded-xl bg-white p-2 sm:p-3">
+                        <div class="grid grid-cols-[2.5rem_1fr_2.5rem] items-center gap-1">
+                            <button id="month-prev" type="button" class="min-h-10 rounded-lg text-xl font-semibold text-slate-600 hover:bg-slate-100" data-aria-lang="prev_month" aria-label="Предыдущий месяц">‹</button>
+                            <p id="week-calendar-month" class="text-center text-sm font-bold capitalize text-slate-800" aria-live="polite"></p>
+                            <button id="month-next" type="button" class="min-h-10 rounded-lg text-xl font-semibold text-slate-600 hover:bg-slate-100" data-aria-lang="next_month" aria-label="Следующий месяц">›</button>
+                        </div>
+                        <div id="week-calendar-days" class="grid grid-cols-7 gap-0.5"></div>
+                        <div id="week-calendar-grid" class="grid grid-cols-7 gap-0.5"></div>
+                        <button id="week-today" type="button" class="mt-2 min-h-10 rounded-lg bg-slate-100 px-3 text-xs font-semibold text-slate-700 hover:bg-indigo-50" data-lang="this_week">Текущая неделя</button>
+                    </div>
+                </details>
             </div>
-        </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <p id="save-status" role="status" class="text-xs font-semibold text-slate-600"></p>
+                <label class="flex min-h-10 items-center gap-2 px-1 text-sm font-medium text-slate-700">
+                    <input type="checkbox" id="silent-update" class="h-4 w-4 rounded accent-indigo-700">
+                    <span data-lang="silent_update">Без уведомления</span>
+                </label>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <button type="button" id="print-btn" onclick="printSchedule()" disabled class="min-h-10 rounded-lg bg-slate-100 px-3 py-1.5 text-sm font-semibold text-slate-700 disabled:opacity-50" data-lang="btn_print">Печать</button>
+                <button type="button" id="save-draft-btn" onclick="saveSchedule(false)" disabled class="min-h-10 rounded-lg bg-slate-100 px-3 py-1.5 text-sm font-semibold text-slate-700 disabled:opacity-50" data-lang="btn_draft">Сохранить черновик</button>
+                <button type="button" id="publish-btn" onclick="saveSchedule(true)" disabled class="min-h-10 rounded-lg bg-emerald-700 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50" data-lang="btn_publish">Опубликовать</button>
+                <button type="button" id="delete-btn" onclick="deleteSchedule()" disabled class="hidden min-h-10 items-center rounded-lg px-3 py-1.5 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50" data-lang="btn_delete">Удалить</button>
+            </div>
+        </section>
 
         <datalist id="list-all-users"></datalist>
         <datalist id="list-brothers"></datalist>
@@ -149,10 +142,11 @@
             <option value="Пункт"></option>
         </datalist>
 
-        <div id="schedule-form" class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <div id="schedule-form" inert class="grid grid-cols-1 lg:grid-cols-2 gap-8">
             
             <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
                 <div class="w-full flex flex-col mb-8">
+                    <h2 class="mb-4 text-lg font-black text-slate-800" data-lang="editor_midweek">Встреча в будни</h2>
                     <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest" data-lang="chairman_intro">Председатель / Вступление</span>
                     <input type="text" id="mw-chairman-name" list="list-brothers" class="jw-input mt-1" placeholder="Имя...">
                 </div>
@@ -230,6 +224,7 @@
             <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col">
                 <div class="flex-grow space-y-8">
                     <div class="w-full flex flex-col px-2">
+                    <h2 class="mb-4 text-lg font-black text-slate-800" data-lang="editor_weekend">Встреча в выходные</h2>
                         <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest" data-lang="opening_song">Вступительные слова / Песня</span>
                         <input type="text" id="we-opening-name" list="list-brothers" class="jw-input mt-1" placeholder="Имя брата">
                     </div>
@@ -299,6 +294,6 @@
     <div id="print-area"></div>
     <div id="toast-container" class="no-print fixed top-4 left-1/2 -translate-x-1/2 w-11/12 max-w-sm z-[100] flex flex-col gap-2 pointer-events-none"></div>
     
-    <script type="module" src="schedule-admin.js?v=30"></script>
+    <script type="module" src="schedule-admin.js?v=31"></script>
 </body>
 </html>

@@ -1,10 +1,15 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
 import { getFirestore, collection, onSnapshot, doc, getDoc, setDoc, query, where, getDocs, deleteDoc } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 import { DISCUSSION_CATEGORY, getSchoolTaskTitle } from './school-tasks.js?v=1';
+import { addCalendarDays, formatWeek, localCalendarDay, offsetWeek, weekIdForDay, weekStart } from './schedule-weeks.js?v=1';
 
 const dict = {
     ru: {
-        "schedule_for": "График для:", "btn_draft": "Сохранить черновик", "btn_publish": "Опубликовать", "btn_delete": "Удалить",
+        "schedule_for": "Язык программы", "btn_draft": "Сохранить черновик", "btn_publish": "Опубликовать", "btn_delete": "Удалить",
+        "prev_week": "Предыдущая неделя", "next_week": "Следующая неделя", "week": "Неделя",
+        "prev_month": "Предыдущий месяц", "next_month": "Следующий месяц", "pick_week": "Выбрать неделю в календаре",
+        "this_week": "Текущая неделя", "silent_update": "Без уведомления", "loading_schedule": "Загружаем программу…",
+        "editor_midweek": "Встреча в будни", "editor_weekend": "Встреча в выходные",
         "btn_print": "Печать", "program_title": "Программа встреч собрания",
         "midweek_meeting": "Будние дни", "chairman_intro": "Председатель / Вступление",
         "treasures_title": "Сокровища из слова бога", "spiritual_gems": "Духовные жемчужины", "bible_reading": "Чтение Библии",
@@ -13,13 +18,18 @@ const dict = {
         "opening_song": "Вступительные слова / Песня", "public_talk": "Публичная речь", "watchtower_study": "Изучение Сторожевой Башни",
         "add_btn": "+ Добавить", "saving": "Сохранение...", "published": "ОПУБЛИКОВАНО", "draft": "ЧЕРНОВИК", "new_schedule": "НОВЫЙ ГРАФИК",
         "success_pub": "График опубликован!", "success_draft": "Черновик сохранен", "error_save": "Ошибка сохранения!",
+        "error_load": "Не удалось загрузить график. Проверьте подключение и обновите страницу.",
         "confirm_del": "Точно удалить этот график навсегда?", "success_del": "График успешно удален!", "error_del": "Ошибка удаления!",
         "part": "Задание", "assistant_short": "Пом:", "conductor": "Ведущий", "reader": "Чтец",
         "attendants_and_sound": "Обслуживание встреч", "attendant": "Распорядители", "sound": "Звук / Видео",
         "months": ["Января", "Февраля", "Марта", "Апреля", "Мая", "Июня", "Июля", "Августа", "Сентября", "Октября", "Ноября", "Декабря"]
     },
     cs: {
-        "schedule_for": "Rozvrh pro:", "btn_draft": "Uložit koncept", "btn_publish": "Publikovat", "btn_delete": "Smazat",
+        "schedule_for": "Jazyk programu", "btn_draft": "Uložit koncept", "btn_publish": "Publikovat", "btn_delete": "Smazat",
+        "prev_week": "Předchozí týden", "next_week": "Následující týden", "week": "Týden",
+        "prev_month": "Předchozí měsíc", "next_month": "Následující měsíc", "pick_week": "Vybrat týden v kalendáři",
+        "this_week": "Tento týden", "silent_update": "Bez upozornění", "loading_schedule": "Načítáme program…",
+        "editor_midweek": "Shromáždění v týdnu", "editor_weekend": "Víkendové shromáždění",
         "btn_print": "Tisk", "program_title": "Program shromáždění sboru",
         "midweek_meeting": "Všední dny", "chairman_intro": "Předsedající / Úvod",
         "treasures_title": "Poklady z Božího slova", "spiritual_gems": "Hledání duchovních drahokamů", "bible_reading": "Čtení Bible",
@@ -28,6 +38,7 @@ const dict = {
         "opening_song": "Úvodní slova / Píseň", "public_talk": "Veřejná přednáška", "watchtower_study": "Studium Strážné věže",
         "add_btn": "+ Přidat", "saving": "Ukládání...", "published": "PUBLIKOVÁNO", "draft": "KONCEPT", "new_schedule": "NOVÝ ROZVRH",
         "success_pub": "Rozvrh byl publikován!", "success_draft": "Koncept byl uložen", "error_save": "Chyba při ukládání!",
+        "error_load": "Rozvrh se nepodařilo načíst. Zkontrolujte připojení a obnovte stránku.",
         "confirm_del": "Opravdu chcete tento rozvrh trvale smazat?", "success_del": "Rozvrh byl úspěšně smazán!", "error_del": "Chyba při mazání!",
         "part": "Úkol", "assistant_short": "Pom:", "conductor": "Předsedající", "reader": "Čte",
         "attendants_and_sound": "Zajištění shromáždění", "attendant": "Pořadatelé", "sound": "Zvuk / Video",
@@ -35,11 +46,14 @@ const dict = {
     }
 };
 
-const currentLang = localStorage.getItem('app_lang') || 'ru';
+const currentLang = localStorage.getItem('app_lang') === 'cs' ? 'cs' : 'ru';
+const calendarLocale = currentLang === 'cs' ? 'cs-CZ' : 'ru-RU';
 window.t = (key) => (dict[currentLang] && dict[currentLang][key]) ? dict[currentLang][key] : key;
 
 const applyTranslations = () => {
+    document.documentElement.lang = currentLang;
     document.querySelectorAll('[data-lang]').forEach(el => { el.innerHTML = window.t(el.getAttribute('data-lang')); });
+    document.querySelectorAll('[data-aria-lang]').forEach(el => { el.setAttribute('aria-label', window.t(el.dataset.ariaLang)); });
 };
 if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', applyTranslations); } 
 else { applyTranslations(); }
@@ -88,52 +102,123 @@ getDoc(doc(db, "users", userId)).then(docSnap => {
 
 let ministryParts = [];
 let livingParts = [];
+let scheduleLoadVersion = 0;
+let loadedSchedule = null;
+let scheduleBusy = false;
+let calendarMonth;
+const weekInput = document.getElementById('week-selector');
+const weekCalendar = document.getElementById('week-calendar');
+const calendarGrid = document.getElementById('week-calendar-grid');
+const monthFormat = new Intl.DateTimeFormat(calendarLocale, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const dateFormat = new Intl.DateTimeFormat(calendarLocale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const weekdayFormat = new Intl.DateTimeFormat(calendarLocale, { weekday: 'short', timeZone: 'UTC' });
 
-function getISOWeekString(dateObj) {
-    const d = new Date(Date.UTC(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate()));
-    d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7)); 
-    const yearStart = new Date(Date.UTC(d.getUTCFullYear(),0,1));
-    const weekNo = Math.ceil(( ( (d - yearStart) / 86400000) + 1)/7);
-    return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+function updateScheduleControls() {
+    const disabled = !loadedSchedule || scheduleBusy;
+    document.getElementById('schedule-form').inert = disabled;
+    for (const id of ['save-draft-btn', 'publish-btn', 'delete-btn', 'print-btn']) {
+        document.getElementById(id).disabled = disabled;
+    }
+    document.getElementById('schedule-lang').disabled = scheduleBusy;
+    for (const id of ['week-prev', 'week-next', 'month-prev', 'month-next', 'week-today']) {
+        document.getElementById(id).disabled = scheduleBusy;
+    }
+    calendarGrid.inert = scheduleBusy;
 }
 
-function getDateFromWeekString(weekStr) {
-    if (!weekStr) return new Date();
-    const [year, week] = weekStr.split('-W');
-    const simpleDate = new Date(year, 0, 1 + (week - 1) * 7);
-    const day = simpleDate.getDay();
-    const diff = simpleDate.getDate() - day + (day === 0 ? -6 : 1); 
-    return new Date(simpleDate.setDate(diff));
+function getLoadedSchedule() {
+    if (!loadedSchedule || scheduleBusy) return null;
+    const weekIdRaw = document.getElementById('week-selector').value;
+    const scheduleLang = document.getElementById('schedule-lang').value || 'ru';
+    return loadedSchedule.weekIdRaw === weekIdRaw && loadedSchedule.scheduleLang === scheduleLang
+        ? loadedSchedule
+        : null;
 }
 
-function getNextWeekRaw(currentWeekRaw, offsetWeeks) {
-    const d = getDateFromWeekString(currentWeekRaw);
-    d.setDate(d.getDate() + offsetWeeks * 7);
-    return getISOWeekString(d);
+function renderCalendarMonth() {
+    document.getElementById('week-calendar-month').textContent = monthFormat.format(calendarMonth);
+    const first = weekStart(weekIdForDay(calendarMonth));
+    const today = localCalendarDay();
+    const weekdayLabels = Array.from({ length: 7 }, (_, index) => weekdayFormat.format(addCalendarDays(first, index)));
+    document.getElementById('week-calendar-days').innerHTML = weekdayLabels.map(day =>
+        `<span class="py-1 text-center text-xs font-semibold capitalize text-slate-500">${day}</span>`).join('');
+    calendarGrid.innerHTML = Array.from({ length: 42 }, (_, index) => {
+        const day = addCalendarDays(first, index);
+        const week = weekIdForDay(day);
+        const selected = week === weekInput.value;
+        const color = selected ? 'bg-indigo-100 font-bold text-indigo-900'
+            : day.getUTCMonth() === calendarMonth.getUTCMonth() ? 'text-slate-700 hover:bg-slate-100' : 'text-slate-500 hover:bg-slate-100';
+        const isToday = day.getTime() === today.getTime();
+        return `<button type="button" class="min-h-10 rounded text-sm ${color} ${isToday ? 'underline underline-offset-4' : ''}"
+            data-week="${week}" data-day="${day.toISOString().slice(0, 10)}" aria-label="${dateFormat.format(day)}"
+            aria-pressed="${selected}"${isToday ? ' aria-current="date"' : ''}>${day.getUTCDate()}</button>`;
+    }).join('');
 }
+
+function selectWeek(week, day = weekStart(week)) {
+    if (scheduleBusy || !day) return;
+    const changed = weekInput.value !== week;
+    weekInput.value = week;
+    const [year, number] = week.split('-W');
+    document.getElementById('selected-week-number').textContent = `${window.t('week')} ${Number(number)} · ${year}`;
+    document.getElementById('selected-week-range').textContent = formatWeek(week, calendarLocale);
+    calendarMonth = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), 1));
+    renderCalendarMonth();
+    if (changed || !loadedSchedule) loadSchedule();
+}
+
+function closeWeekCalendar() {
+    weekCalendar.open = false;
+    weekCalendar.querySelector('summary').focus();
+}
+
+for (const [direction, offset] of [['prev', -1], ['next', 1]]) {
+    document.getElementById(`week-${direction}`).addEventListener('click', () => {
+        if (weekInput.value) selectWeek(offsetWeek(weekInput.value, offset));
+    });
+    document.getElementById(`month-${direction}`).addEventListener('click', () => {
+        if (!calendarMonth) return;
+        calendarMonth = new Date(Date.UTC(calendarMonth.getUTCFullYear(), calendarMonth.getUTCMonth() + offset, 1));
+        renderCalendarMonth();
+    });
+}
+calendarGrid.addEventListener('click', event => {
+    const button = event.target.closest('[data-week]');
+    if (!button || scheduleBusy) return;
+    selectWeek(button.dataset.week, new Date(`${button.dataset.day}T00:00:00Z`));
+    closeWeekCalendar();
+});
+document.getElementById('week-today').addEventListener('click', () => {
+    const today = localCalendarDay();
+    selectWeek(weekIdForDay(today), today);
+    closeWeekCalendar();
+});
 
 async function loadSchedule() {
-    const weekSelector = document.getElementById('week-selector');
-    if(!weekSelector) return;
-    
-    let weekIdRaw = weekSelector.value;
-    
-    if(!weekIdRaw) {
-        weekIdRaw = getISOWeekString(new Date());
-        weekSelector.value = weekIdRaw;
-    }
+    if (scheduleBusy) return;
+    const weekIdRaw = weekInput.value;
+    if (!weekStart(weekIdRaw)) return;
 
     const scheduleLang = document.getElementById('schedule-lang').value || 'ru';
-    const weekId = `${weekIdRaw}-${scheduleLang}`; 
+    const weekId = `${weekIdRaw}-${scheduleLang}`;
+    const loadVersion = ++scheduleLoadVersion;
+    loadedSchedule = null;
+    updateScheduleControls();
 
     document.querySelectorAll('.jw-input').forEach(input => input.value = '');
     ministryParts = [];
     livingParts = [];
-    document.getElementById('save-status').innerText = "...";
+    renderMinistryParts();
+    renderLivingParts();
+    document.getElementById('save-status').innerText = window.t('loading_schedule');
 
     try {
         const q = query(collection(db, "personal_tasks"), where("weekId", "==", weekIdRaw));
-        const tasksSnap = await getDocs(q);
+        const [tasksSnap, docSnap] = await Promise.all([
+            getDocs(q),
+            readSchedule(weekIdRaw, scheduleLang)
+        ]);
+        if (loadVersion !== scheduleLoadVersion) return;
         
         let fetchedMinistryParts = [];
         let fetchedReadingName = '';
@@ -165,8 +250,6 @@ async function loadSchedule() {
             });
         }
 
-        const docSnap = await getDoc(doc(db, "meeting_schedules", weekId));
-        
         if (docSnap.exists()) {
             const d = docSnap.data();
             
@@ -230,29 +313,31 @@ async function loadSchedule() {
         }
         renderMinistryParts();
         renderLivingParts();
-        updateNumeration(); 
-    } catch(e) { console.error(e); }
+        updateNumeration();
+        loadedSchedule = { weekIdRaw, scheduleLang, weekId: docSnap.exists() ? docSnap.id : weekId };
+        updateScheduleControls();
+    } catch (e) {
+        if (loadVersion !== scheduleLoadVersion) return;
+        console.error(e);
+        const status = document.getElementById('save-status');
+        status.innerText = window.t('error_load');
+        status.classList.replace('text-emerald-500', 'text-slate-400');
+        window.showToast(status.innerText);
+    }
 }
 
 window.loadSchedule = loadSchedule;
 
-window.changeWeek = (offset) => {
-    const input = document.getElementById('week-selector');
-    if (!input.value) return;
-    const currentDate = getDateFromWeekString(input.value);
-    currentDate.setDate(currentDate.getDate() + (offset * 7));
-    input.value = getISOWeekString(currentDate);
-    window.loadSchedule(); 
-};
+async function readSchedule(week, language) {
+    const snapshot = await getDoc(doc(db, 'meeting_schedules', `${week}-${language}`));
+    if (snapshot.exists() || language !== 'ru') return snapshot;
+    return getDoc(doc(db, 'meeting_schedules', week));
+}
 
 function setCurrentWeek() {
-    const today = new Date();
-    document.getElementById('week-selector').value = getISOWeekString(today);
-    
-    const langSelector = document.getElementById('schedule-lang');
-    if (langSelector) langSelector.value = currentLang;
-
-    window.loadSchedule();
+    const today = localCalendarDay();
+    document.getElementById('schedule-lang').value = currentLang;
+    selectWeek(weekIdForDay(today), today);
 }
 
 function loadUsersForDatalists() {
@@ -371,18 +456,11 @@ function renderLivingParts() {
 }
 
 window.saveSchedule = async (isPublished) => {
-    const weekIdRaw = document.getElementById('week-selector').value;
-    const scheduleLang = document.getElementById('schedule-lang').value || 'ru';
-    if(!weekIdRaw) return;
-
-    const weekId = `${weekIdRaw}-${scheduleLang}`; 
+    const schedule = getLoadedSchedule();
+    if (!schedule) return;
+    const { weekIdRaw, scheduleLang, weekId } = schedule;
 
     saveLivingState();
-
-    const btn = isPublished ? document.getElementById('publish-btn') : document.getElementById('save-draft-btn');
-    const originalSvg = btn.innerHTML;
-    btn.innerHTML = `<svg class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>`;
-    btn.disabled = true;
 
     const scheduleData = {
         weekId: weekId, 
@@ -420,6 +498,12 @@ window.saveSchedule = async (isPublished) => {
         duty_sound_2: document.getElementById('duty-sound-2').value.trim(),
     };
 
+    const btn = isPublished ? document.getElementById('publish-btn') : document.getElementById('save-draft-btn');
+    const originalSvg = btn.innerHTML;
+    btn.innerHTML = `<svg class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>`;
+    scheduleBusy = true;
+    updateScheduleControls();
+
     try {
         await setDoc(doc(db, "meeting_schedules", weekId), scheduleData);
         window.showToast(isPublished ? window.t('success_pub') : window.t('success_draft'));
@@ -429,49 +513,37 @@ window.saveSchedule = async (isPublished) => {
         
         document.getElementById('delete-btn').classList.remove('hidden');
         document.getElementById('delete-btn').classList.add('inline-flex');
-    } catch (e) { alert(window.t('error_save')); }
-    
-    btn.innerHTML = originalSvg;
-    btn.disabled = false;
+    } catch (e) {
+        alert(window.t('error_save'));
+    } finally {
+        btn.innerHTML = originalSvg;
+        scheduleBusy = false;
+        updateScheduleControls();
+    }
 };
 
 window.deleteSchedule = async () => {
-    const weekIdRaw = document.getElementById('week-selector').value;
-    const scheduleLang = document.getElementById('schedule-lang').value || 'ru';
-    if(!weekIdRaw) return;
-    const weekId = `${weekIdRaw}-${scheduleLang}`;
+    const schedule = getLoadedSchedule();
+    if (!schedule || !confirm(window.t('confirm_del'))) return;
+    const { weekId } = schedule;
 
-    if(confirm(window.t('confirm_del'))) {
-        try {
-            await deleteDoc(doc(db, "meeting_schedules", weekId));
-            await deleteDoc(doc(db, "meeting_schedules", weekIdRaw)); 
-            
-            window.showToast(window.t('success_del'));
-            window.loadSchedule(); 
-        } catch(e) {
-            alert(window.t('error_del'));
-        }
+    scheduleBusy = true;
+    updateScheduleControls();
+    try {
+        await deleteDoc(doc(db, "meeting_schedules", weekId));
+        window.showToast(window.t('success_del'));
+    } catch (e) {
+        alert(window.t('error_del'));
+        return;
+    } finally {
+        scheduleBusy = false;
+        updateScheduleControls();
     }
+    window.loadSchedule();
 };
 
 function formatWeekForPrint(weekStr) {
-    if (!weekStr) return "";
-    const [year, week] = weekStr.split('-W');
-    const simpleDate = new Date(year, 0, 1 + (week - 1) * 7);
-    const day = simpleDate.getDay();
-    const diff = simpleDate.getDate() - day + (day === 0 ? -6 : 1);
-    const monday = new Date(simpleDate.setDate(diff));
-    const sunday = new Date(monday);
-    sunday.setDate(monday.getDate() + 6);
-
-    const m1 = window.t('months') ? window.t('months')[monday.getMonth()] : monday.getMonth()+1;
-    const m2 = window.t('months') ? window.t('months')[sunday.getMonth()] : sunday.getMonth()+1;
-
-    if (monday.getMonth() === sunday.getMonth()) {
-        return `${monday.getDate()} - ${sunday.getDate()} ${m1} ${year}`;
-    } else {
-        return `${monday.getDate()} ${m1} - ${sunday.getDate()} ${m2} ${year}`;
-    }
+    return formatWeek(weekStr, calendarLocale);
 }
 
 function buildCompactWeekHtml(data, weekRaw, isLast = false) {
@@ -586,19 +658,19 @@ function buildCompactWeekHtml(data, weekRaw, isLast = false) {
 }
 
 window.printSchedule = async () => {
+    const schedule = getLoadedSchedule();
+    if (!schedule) return;
     saveLivingState(); 
 
     const btn = document.getElementById('print-btn');
     const oldHtml = btn.innerHTML;
     btn.innerHTML = `<svg class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>`;
-    btn.disabled = true;
+    scheduleBusy = true;
+    updateScheduleControls();
 
     try {
-        const week1Raw = document.getElementById('week-selector').value;
-        const week2Raw = getNextWeekRaw(week1Raw, 1);
-        const week3Raw = getNextWeekRaw(week1Raw, 2);
-        const week4Raw = getNextWeekRaw(week1Raw, 3);
-        const lang = document.getElementById('schedule-lang').value || 'ru';
+        const { weekIdRaw: week1Raw, scheduleLang: lang } = schedule;
+        const [week2Raw, week3Raw, week4Raw] = [1, 2, 3].map(offset => offsetWeek(week1Raw, offset));
 
         const week1Data = {
             mw_chairman_name: document.getElementById('mw-chairman-name').value.trim(),
@@ -625,13 +697,11 @@ window.printSchedule = async () => {
         };
 
         const getWData = async (raw) => {
-            const snap = await getDoc(doc(db, "meeting_schedules", `${raw}-${lang}`));
+            const snap = await readSchedule(raw, lang);
             return snap.exists() ? snap.data() : null;
         };
 
-        const week2Data = await getWData(week2Raw);
-        const week3Data = await getWData(week3Raw);
-        const week4Data = await getWData(week4Raw);
+        const [week2Data, week3Data, week4Data] = await Promise.all([week2Raw, week3Raw, week4Raw].map(getWData));
 
         const printHtml = `
             <div style="font-family: sans-serif; color: #000; height: 100vh; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; overflow: hidden;">
@@ -645,16 +715,14 @@ window.printSchedule = async () => {
 
         document.getElementById('print-area').innerHTML = printHtml;
 
-        setTimeout(() => {
-            window.print();
-            btn.innerHTML = oldHtml;
-            btn.disabled = false;
-        }, 500);
-
+        await new Promise(resolve => setTimeout(resolve, 500));
+        window.print();
     } catch (e) {
         console.error(e);
         alert("Ошибка сети. Попробуйте еще раз.");
+    } finally {
         btn.innerHTML = oldHtml;
-        btn.disabled = false;
+        scheduleBusy = false;
+        updateScheduleControls();
     }
 };
