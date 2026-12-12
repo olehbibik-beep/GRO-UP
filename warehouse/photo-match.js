@@ -23,7 +23,7 @@ function getWorker() {
     return worker;
 }
 
-async function readPhoto(file) {
+export async function readPhoto(file) {
     if (file.size > 32 * 1024 * 1024) throw new Error('Выберите фото размером до 32 МБ.');
     try {
         if (typeof createImageBitmap === 'function') return await createImageBitmap(file);

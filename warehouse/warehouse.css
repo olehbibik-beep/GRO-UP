@@ -122,6 +122,8 @@ form textarea { resize: vertical; }
 .phone-intake .scan-camera { min-height: clamp(135px, 30dvh, 240px); }
 .scan-add, #move-direction { width: 100%; }
 #move-direction { display: block; margin-top: 4px; }
+.label-panel { display: grid; gap: 6px; }
+.label-panel p { font-size: .85rem; }
 .scan-result { display: flex; align-items: center; width: 100%; text-align: left; gap: 11px; margin-bottom: 4px; background: var(--surface); overflow-wrap: anywhere; }
 .scan-result strong, .scan-result span { display: block; }
 .scan-result img, .photo-grid img { width: 56px; height: 56px; object-fit: cover; background: var(--quiet); border-radius: var(--radius); }

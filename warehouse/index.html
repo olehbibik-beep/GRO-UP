@@ -6,8 +6,8 @@
     <meta name="theme-color" content="#2f3527">
     <title>Склад · five.surf</title>
     <link rel="icon" href="../icon-512.png">
-    <link rel="stylesheet" href="./warehouse.css?v=2">
-    <script type="module" src="./warehouse.js?v=2"></script>
+    <link rel="stylesheet" href="./warehouse.css?v=3">
+    <script type="module" src="./warehouse.js?v=3"></script>
 </head>
 <body>
     <header class="topbar">
@@ -122,6 +122,11 @@
             <div class="dialog-heading">
                 <h2 id="item-title">Новый товар</h2>
                 <button class="button icon-button" data-close type="button" aria-label="Закрыть">×</button>
+            </div>
+            <div class="label-panel" id="item-label-panel" hidden>
+                <input id="item-label-file" type="file" accept="image/*" capture="environment" hidden>
+                <button class="button button-subtle" id="take-label-photo" type="button">Снять этикетку</button>
+                <p class="muted" id="item-label-status" role="status" hidden></p>
             </div>
             <label>Название<input name="name" maxlength="100" required autofocus></label>
             <div class="form-pair">

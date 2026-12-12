@@ -129,7 +129,7 @@ export async function connectWarehouse(config) {
             });
             photoCache = undefined;
         },
-        async saveItem({ id, sku, name, unit, minimum, shelf }, editing, revision, referencePhoto) {
+        async saveItem({ id, sku, name, unit, minimum, shelf }, editing, revision, referencePhotos = []) {
             const actor = currentActor();
             const itemRef = doc(items, sku);
             const editRef = doc(edits, id);
@@ -153,11 +153,14 @@ export async function connectWarehouse(config) {
                 } else {
                     if (item.exists()) throw new Error('Товар с таким артикулом уже есть.');
                     transaction.set(itemRef, { ...after, stock: 0, lastMovement: '', lastEdit: id });
-                    if (referencePhoto) transaction.set(doc(photos, id), photoData(referencePhoto, sku, actor));
+                    referencePhotos.forEach((photo, index) => {
+                        const photoId = index === 0 ? id : `${id}-${index}`;
+                        transaction.set(doc(photos, photoId), photoData(photo, sku, actor));
+                    });
                 }
                 transaction.set(editRef, { sku, actor, createdAt: serverTimestamp(), before, after });
             });
-            if (referencePhoto) photoCache = undefined;
+            if (referencePhotos.length) photoCache = undefined;
         },
         move({ sku, id, direction, amount, note }) {
             const itemRef = doc(items, sku);

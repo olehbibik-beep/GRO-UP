@@ -1,4 +1,4 @@
-import { bestPhotoMatches, preparePhoto } from './photo-match.js?v=2';
+import { bestPhotoMatches, preparePhoto } from './photo-match.js?v=3';
 import { formatQuantity } from './stock.js';
 
 export function setupPhotos({ byId, getStore, getProducts, openMovement, openNewItem, showMessage, errorText }) {
@@ -73,7 +73,7 @@ export function setupPhotos({ byId, getStore, getProducts, openMovement, openNew
                 getStore().getPhotos(), preparePhoto(file, { keepThumbnail: true })
             ]);
             if (generation !== scanGeneration) return;
-            capturedPhoto = photo;
+            capturedPhoto = { reference: photo, file };
             matches = bestPhotoMatches(photo.signature, references, getProducts());
             scanMessage = matches.length ? 'Выберите товар.' : 'Совпадений нет.';
         } catch (error) {

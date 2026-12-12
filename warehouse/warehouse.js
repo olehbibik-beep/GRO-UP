@@ -1,6 +1,7 @@
 import { firebaseConfig } from './firebase-config.js';
 import { formatQuantity, needsStock, parseQuantity } from './stock.js';
-import { setupPhotos } from './photo-ui.js?v=2';
+import { setupPhotos } from './photo-ui.js?v=3';
+import { setupLabelCapture } from './label-ui.js';
 import { compareMovements, defaultPeriods, makeTable, printDocument, printLabels, reportPeriod } from './reports.js';
 
 const byId = id => document.getElementById(id);
@@ -35,7 +36,6 @@ let itemsLoaded = false;
 let editingSku;
 let editRevision;
 let editId;
-let itemReferencePhoto;
 let move;
 let stopWatchingMember;
 let stopWatchingItems;
@@ -48,6 +48,7 @@ const photos = setupPhotos({
     byId, getStore: () => store, getProducts: () => products, openMovement,
     openNewItem: photo => openItem(undefined, photo), showMessage, errorText
 });
+const labelCapture = setupLabelCapture(itemForm, byId, showMessage);
 const reportColumns = ['Товар', 'Приход 1', 'Приход 2', 'Разница', 'Расход 1', 'Расход 2', 'Остаток сейчас'];
 
 function showMessage(id, message) {
@@ -169,7 +170,7 @@ function stopWatchingStock() {
     stopWatchingItems = undefined;
     stopWatchingHistory = undefined;
     for (const dialog of [itemDialog, moveDialog]) dialog.close();
-    itemReferencePhoto = undefined;
+    labelCapture.clear();
     products.clear();
     itemsLoaded = false;
     photos.reset();
@@ -257,11 +258,10 @@ function handleUser(user) {
     });
 }
 
-function openItem(item, photo) {
+function openItem(item, capture) {
     editingSku = item?.id;
     editRevision = item?.lastEdit || '';
     editId = crypto.randomUUID();
-    itemReferencePhoto = photo;
     itemForm.reset();
     itemForm.elements.name.value = item?.name || '';
     itemForm.elements.sku.value = item?.id || '';
@@ -270,10 +270,13 @@ function openItem(item, photo) {
     itemForm.elements.minimum.value = item ? String(item.minimum / 1000).replace('.', ',') : '';
     itemForm.elements.sku.readOnly = Boolean(item);
     itemForm.elements.unit.readOnly = Boolean(item);
+    itemForm.elements.name.autofocus = !capture;
+    byId('take-label-photo').autofocus = Boolean(capture);
     byId('item-title').textContent = item ? 'Редактировать товар' : 'Новый товар';
-    itemForm.querySelector('[type="submit"]').textContent = photo ? 'Сохранить товар и фото' : 'Сохранить товар';
+    itemForm.querySelector('[type="submit"]').textContent = capture ? 'Сохранить товар и фото' : 'Сохранить товар';
     byId('manage-item-photos').hidden = !item;
     showMessage('item-error', '');
+    labelCapture.start(capture);
     itemDialog.showModal();
 }
 
@@ -423,11 +426,12 @@ for (const dialog of [itemDialog, moveDialog]) {
     });
 }
 itemDialog.addEventListener('close', () => {
-    if (!itemDialog.open) itemReferencePhoto = undefined;
+    if (!itemDialog.open) labelCapture.clear();
 });
 itemForm.addEventListener('submit', event => {
     event.preventDefault();
-    const reference = itemReferencePhoto;
+    if (labelCapture.preparing()) return;
+    const references = labelCapture.references();
     submitForm(itemForm, 'item-error', async () => {
         const fields = itemForm.elements;
         const name = fields.name.value.trim();
@@ -436,9 +440,9 @@ itemForm.addEventListener('submit', event => {
         if (!name || !unit) throw new Error('Введите название и единицу измерения.');
         const minimum = parseQuantity(fields.minimum.value.trim() || '0', { allowZero: true });
         const shelf = fields.shelf.value.trim();
-        await store.saveItem({ id: editId, sku, name, unit, minimum, shelf }, Boolean(editingSku), editRevision, reference);
+        await store.saveItem({ id: editId, sku, name, unit, minimum, shelf }, Boolean(editingSku), editRevision, references);
         return { id: sku, name, unit, stock: 0 };
-    }, editingSku ? 'Изменения сохранены.' : 'Товар добавлен.', reference ? item => {
+    }, editingSku ? 'Изменения сохранены.' : 'Товар добавлен.', references.length ? item => {
         photos.clearScan();
         openMovement(item);
     } : undefined);
@@ -483,7 +487,7 @@ byId('sign-out').addEventListener('click', async event => {
 
 if (firebaseConfig) {
     try {
-        const { connectWarehouse } = await import('./firebase-store.js?v=2');
+        const { connectWarehouse } = await import('./firebase-store.js?v=3');
         store = await connectWarehouse(firebaseConfig);
         store.watchUser(handleUser);
     } catch {
