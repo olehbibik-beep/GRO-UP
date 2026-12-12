@@ -1,5 +1,6 @@
-import { preparePhoto } from './photo-match.js?v=3';
-import { recognizeLabel } from './label-recognition.js';
+import { preparePhoto } from './photo-match.js?v=4';
+import { recognizeLabel } from './label-recognition.js?v=4';
+import { t } from './language.js';
 
 export function setupLabelCapture(form, byId, showMessage) {
     const panel = byId('item-label-panel');
@@ -32,7 +33,7 @@ export function setupLabelCapture(form, byId, showMessage) {
         edited.clear();
         accepted.clear();
         takeLabel.disabled = false;
-        takeLabel.textContent = 'Снять этикетку';
+        takeLabel.textContent = t('Снять этикетку');
         panel.hidden = true;
         showMessage('item-label-status', '');
     }
@@ -57,7 +58,7 @@ export function setupLabelCapture(form, byId, showMessage) {
         takeLabel.disabled = true;
         showMessage('item-label-status', 'Читаем этикетку…');
         const [hints, photo] = await Promise.allSettled([
-            recognizeLabel(file, session.signal), preparePhoto(file, { keepThumbnail: true })
+            recognizeLabel(file, session.signal), preparePhoto(file, { keepThumbnail: true, cleanBackground: false })
         ]);
         if (session !== active) return;
         preparingLabel = false;
@@ -65,12 +66,12 @@ export function setupLabelCapture(form, byId, showMessage) {
         takeLabel.disabled = false;
         if (photo.status === 'fulfilled') {
             labelPhoto = photo.value;
-            takeLabel.textContent = 'Переснять этикетку';
+            takeLabel.textContent = t('Переснять этикетку');
         }
         if (hints.status === 'fulfilled') applyHints(hints.value);
         let status = 'Проверьте подсказки из фото.';
         if (!accepted.size) status = 'Заполните поля вручную или переснимите этикетку.';
-        if (photo.status === 'rejected') status += ' Сохраним сделанные ранее снимки.';
+        if (photo.status === 'rejected' && accepted.size) status = 'Этикетка обработана. Сохраним сделанные ранее снимки.';
         showMessage('item-label-status', status);
     }
 

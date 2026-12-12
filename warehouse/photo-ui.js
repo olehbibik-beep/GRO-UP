@@ -1,7 +1,8 @@
-import { bestPhotoMatches, preparePhoto } from './photo-match.js?v=3';
-import { formatQuantity } from './stock.js';
+import { bestPhotoMatches, preparePhoto } from './photo-match.js?v=4';
+import { formatQuantity } from './stock.js?v=4';
+import { locale, t } from './language.js';
 
-export function setupPhotos({ byId, getStore, getProducts, openMovement, openNewItem, showMessage, errorText }) {
+export function setupPhotos({ byId, getStore, getProducts, openMovement, openNewItem, showMessage, errorText, enlarge, onPhotoSaved }) {
     const scanList = byId('scan-results');
     const photosList = byId('item-photos');
     const photosDialog = byId('photos-dialog');
@@ -58,7 +59,7 @@ export function setupPhotos({ byId, getStore, getProducts, openMovement, openNew
         scanAdd.hidden = !capturedPhoto;
         scanAdd.classList.toggle('button-primary', rows.length === 0);
         scanAdd.classList.toggle('button-subtle', rows.length > 0);
-        scanAdd.textContent = rows.length ? 'Моего товара нет в списке' : 'Добавить товар';
+        scanAdd.textContent = t(rows.length ? 'Моего товара нет в списке' : 'Добавить товар');
     }
 
     async function scanPhoto(file) {
@@ -70,11 +71,11 @@ export function setupPhotos({ byId, getStore, getProducts, openMovement, openNew
         renderSearch();
         try {
             const [references, photo] = await Promise.all([
-                getStore().getPhotos(), preparePhoto(file, { keepThumbnail: true })
+                getStore().getPhotos(), preparePhoto(file, { keepThumbnail: true, compareLegacy: true })
             ]);
             if (generation !== scanGeneration) return;
             capturedPhoto = { reference: photo, file };
-            matches = bestPhotoMatches(photo.signature, references, getProducts());
+            matches = bestPhotoMatches(photo.signature, references, getProducts(), photo.legacySignature);
             scanMessage = matches.length ? 'Выберите товар.' : 'Совпадений нет.';
         } catch (error) {
             if (generation === scanGeneration) scanMessage = errorText(error);
@@ -107,8 +108,15 @@ export function setupPhotos({ byId, getStore, getProducts, openMovement, openNew
         clearImages(referenceUrls);
         photosList.replaceChildren(...references.map(({ thumbnail, actor, createdAt }) => {
             const item = document.createElement('li');
-            item.title = `${actor} · ${createdAt.toDate().toLocaleString('ru')}`;
-            item.append(imageFromBytes(thumbnail, referenceUrls));
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'photo-zoom';
+            button.setAttribute('aria-label', t('Увеличить фото'));
+            button.title = `${actor} · ${createdAt.toDate().toLocaleString(locale())}`;
+            const image = imageFromBytes(thumbnail, referenceUrls);
+            button.append(image);
+            button.addEventListener('click', () => enlarge(image.src, getProducts().get(sku)?.name));
+            item.append(button);
             return item;
         }));
         showMessage('photo-status', references.length ? '' : 'Снимите товар крупным планом. Для похожих товаров добавьте ракурс с маркировкой.');
@@ -139,6 +147,7 @@ export function setupPhotos({ byId, getStore, getProducts, openMovement, openNew
             if (generation !== referenceGeneration) return;
             await getStore().addPhoto({ ...photo, sku, id: crypto.randomUUID() });
             if (generation !== referenceGeneration) return;
+            onPhotoSaved(sku);
             await loadReferences(sku, generation);
             if (generation === referenceGeneration) showMessage('photo-status', 'Фото добавлено.');
         } catch (error) {

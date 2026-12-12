@@ -1,4 +1,4 @@
-import { readPhoto } from './photo-match.js?v=3';
+import { readPhoto } from './photo-match.js?v=4';
 
 const engine = 'https://unpkg.com/tesseract.js@6.0.1/dist/';
 const fields = {
@@ -47,16 +47,17 @@ function productName(value) {
 }
 
 function probableName(lines) {
-    return lines.find(line => line.length <= 100 && /\p{L}{3,}\s+\p{L}/u.test(line)
+    return lines.find(line => line.length >= 7 && line.length <= 100 && /\p{L}{3,}\s+\p{L}{2,}/u.test(line)
+        && !/[=:{}<>]|[\p{P}\p{S}]{2,}/u.test(line)
         && !Object.values(fields).some(pattern => pattern.test(line))
         && !/^(?:www\.|https?:|(?:made in|изготовитель|производитель|масса|obsah|hmotnost|vyrobeno|výrobce|quantity|batch|lot|weight|date|цена)(?=[\s:]|$))/iu.test(line));
 }
 
-export function labelSuggestions(text) {
+export function labelSuggestions(text, confidentText = text) {
     const lines = text.split(/\r?\n/).map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
     const suggestions = {};
     const named = labeled(lines, fields.name, productName);
-    const name = named || probableName(lines);
+    const name = named || probableName(confidentText.split(/\r?\n/).map(line => line.trim()));
     if (name) suggestions.name = { value: name, priority: named ? 2 : 1 };
     const sku = labeled(lines, fields.sku, article);
     const ean = labeled(lines, fields.barcode, barcode) || lines.map(barcode).find(Boolean);
@@ -64,6 +65,42 @@ export function labelSuggestions(text) {
     const unit = labeled(lines, fields.unit, value => units.get(value.toLocaleLowerCase().replace(/\.$/, '')));
     if (unit) suggestions.unit = { value: unit, priority: 2 };
     return suggestions;
+}
+
+function pageSuggestions(data) {
+    const lines = (data.blocks || []).flatMap(block => block.paragraphs).flatMap(paragraph => paragraph.lines);
+    if (!lines.length) return data.confidence >= 78 ? labelSuggestions(data.text) : {};
+    const textAt = threshold => lines.filter(line => line.confidence >= threshold).map(line => line.text).join('\n');
+    return labelSuggestions(textAt(60), textAt(84));
+}
+
+function improveContrast(context, width, height) {
+    const image = context.getImageData(0, 0, width, height);
+    const pixels = image.data;
+    const bins = new Uint32Array(256);
+    for (let i = 0; i < pixels.length; i += 4) {
+        const grey = Math.round(pixels[i] * 0.299 + pixels[i + 1] * 0.587 + pixels[i + 2] * 0.114);
+        bins[grey] += 1;
+        pixels[i] = pixels[i + 1] = pixels[i + 2] = grey;
+    }
+    const quantile = fraction => {
+        let total = 0;
+        for (let shade = 0; shade < bins.length; shade += 1) {
+            total += bins[shade];
+            if (total >= width * height * fraction) return shade;
+        }
+        return 255;
+    };
+    const dark = quantile(0.02);
+    const light = quantile(0.98);
+    const spread = light - dark;
+    if (spread > 16) {
+        const gain = Math.min(3, 255 / spread);
+        for (let i = 0; i < pixels.length; i += 4) {
+            pixels[i] = pixels[i + 1] = pixels[i + 2] = (pixels[i] - dark) * gain;
+        }
+    }
+    context.putImageData(image, 0, 0);
 }
 
 function loadLibrary() {
@@ -102,6 +139,7 @@ async function labelImage(file) {
         context.fillStyle = '#fff';
         context.fillRect(0, 0, canvas.width, canvas.height);
         context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        improveContrast(context, canvas.width, canvas.height);
         return await new Promise((resolve, reject) => canvas.toBlob(blob => {
             if (blob) resolve(blob);
             else reject(new Error('Cannot prepare label image'));
@@ -133,11 +171,21 @@ async function recognize(file) {
             await worker.terminate();
             return '';
         }
-        const { data } = await worker.recognize(input);
-        return data.text;
+        const read = async mode => {
+            await worker.setParameters({ tessedit_pageseg_mode: mode });
+            const { data } = await worker.recognize(input, { rotateAuto: true }, { text: true, blocks: true });
+            return pageSuggestions(data);
+        };
+        const first = await read('11');
+        if (expired || (first.name?.priority === 2 && first.sku)) return first;
+        const second = await read('6');
+        for (const [field, hint] of Object.entries(second)) {
+            if (hint.priority > (first[field]?.priority || 0)) first[field] = hint;
+        }
+        return first;
     };
     try {
-        return labelSuggestions(await Promise.race([text(), deadline]));
+        return await Promise.race([text(), deadline]);
     } finally {
         clearTimeout(timer);
         await worker?.terminate();

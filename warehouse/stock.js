@@ -1,6 +1,8 @@
+import { locale } from './language.js';
+
 export const MAX_QUANTITY = 999_999_999_999;
 
-const quantityFormat = new Intl.NumberFormat('ru', { maximumFractionDigits: 3 });
+const quantityFormats = new Map();
 
 export function parseQuantity(raw, { allowZero = false } = {}) {
     const text = raw.trim();
@@ -21,7 +23,9 @@ export function calculateStock(previous, direction, amount) {
 }
 
 export function formatQuantity(value) {
-    return quantityFormat.format(value / 1000);
+    const language = locale();
+    if (!quantityFormats.has(language)) quantityFormats.set(language, new Intl.NumberFormat(language, { maximumFractionDigits: 3 }));
+    return quantityFormats.get(language).format(value / 1000);
 }
 
 export function needsStock({ stock, minimum }) {

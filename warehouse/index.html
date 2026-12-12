@@ -6,19 +6,29 @@
     <meta name="theme-color" content="#2f3527">
     <title>Склад · five.surf</title>
     <link rel="icon" href="../icon-512.png">
-    <link rel="stylesheet" href="./warehouse.css?v=3">
-    <script type="module" src="./warehouse.js?v=3"></script>
+    <link rel="stylesheet" href="./warehouse.css?v=4">
+    <script type="module" src="./warehouse.js?v=4"></script>
 </head>
 <body>
     <header class="topbar">
         <div class="topbar-inner">
-            <a class="back" href="../index.html" aria-label="На главную five.surf">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m10 5-7 7 7 7M3 12h18"/></svg>
-                <span>five.surf</span>
-            </a>
-            <div class="account" id="account" hidden>
-                <span id="account-name"></span>
-                <button class="button button-quiet" id="sign-out" type="button">Выйти</button>
+            <label class="language-control">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a16 16 0 0 1 0 18M12 3a16 16 0 0 0 0 18"/></svg>
+                <select id="language" aria-label="Язык"><option value="ru">Русский</option><option value="cs">Čeština</option><option value="en">English</option></select>
+            </label>
+            <div class="topbar-actions">
+                <a class="back" href="../index.html" aria-label="На главную five.surf">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m10 5-7 7 7 7M3 12h18"/></svg>
+                    <span>five.surf</span>
+                </a>
+                <details class="account" id="account" hidden>
+                    <summary id="account-initials" aria-label="Профиль"></summary>
+                    <div class="account-menu">
+                        <strong id="account-name"></strong>
+                        <span id="account-email"></span>
+                        <button class="button button-subtle" id="sign-out" type="button">Выйти</button>
+                    </div>
+                </details>
             </div>
         </div>
     </header>
@@ -39,15 +49,50 @@
                 <h1>Склад</h1>
             </div>
             <nav class="tabs" aria-label="Разделы склада">
-                <button type="button" aria-pressed="true" data-view="items">Остатки</button>
-                <button type="button" aria-pressed="false" data-view="scan">По фото</button>
-                <button type="button" aria-pressed="false" data-view="history">Журнал</button>
-                <button type="button" aria-pressed="false" data-view="report">Сводка</button>
+                <button type="button" aria-pressed="false" data-view="items">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 5h16v15H4zM4 10h16M9 10V5m6 5V5M9 15h6"/></svg>
+                    <span>Остатки</span>
+                </button>
+                <button type="button" aria-pressed="false" data-view="scan">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3Z" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.25"/></svg>
+                    <span>По фото</span>
+                </button>
+                <button class="nav-home" type="button" aria-pressed="true" data-view="home">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m3 10 9-7 9 7M5 9v12h14V9M10 21v-7h4v7" stroke-linejoin="round"/></svg>
+                    <span>Главная</span>
+                </button>
+                <button type="button" aria-pressed="false" data-view="history">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h5"/></svg>
+                    <span>Журнал</span>
+                </button>
+                <button type="button" aria-pressed="false" data-view="report">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 4v16h16M8 16v-4m4 4V8m4 8V5"/></svg>
+                    <span>Сводка</span>
+                </button>
             </nav>
             <p class="notice notice-error" id="workspace-error" role="alert" hidden></p>
             <p class="notice" id="workspace-status" role="status" hidden></p>
 
-            <section id="items" aria-label="Остатки">
+            <section id="home" class="dashboard" aria-label="Главная">
+                <section class="dashboard-panel" aria-labelledby="home-stock-title">
+                    <div class="dashboard-heading">
+                        <h2 id="home-stock-title">Товары</h2>
+                        <button class="button button-subtle" id="home-open-items" type="button">Все товары</button>
+                    </div>
+                    <ul class="rows" id="home-stock" aria-label="Остатки"></ul>
+                    <p class="empty" id="home-stock-empty" role="status">Загружаем товары…</p>
+                </section>
+                <section class="dashboard-panel arrivals" aria-labelledby="home-receipts-title">
+                    <div class="dashboard-heading">
+                        <span class="truck-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 6h12v10H3zM15 10h3l3 3v3h-6M3 16v2h2m14 0h2v-2" stroke-linejoin="round"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>
+                        <h2 id="home-receipts-title">Последние поступления</h2>
+                    </div>
+                    <ul class="rows" id="home-receipts" aria-label="Последние поступления"></ul>
+                    <p class="empty" id="home-receipts-empty" role="status">Загружаем поступления…</p>
+                </section>
+            </section>
+
+            <section id="items" aria-label="Остатки" hidden>
                 <div class="summary">
                     <div class="metric"><span>Товаров</span><strong id="item-count">—</strong></div>
                     <div class="metric metric-mint"><span>В наличии</span><strong id="stock-count">—</strong></div>
@@ -143,6 +188,16 @@
         </form>
     </dialog>
 
+    <dialog id="picture-dialog" class="picture-dialog" aria-labelledby="picture-title">
+        <div class="photo-dialog-body">
+            <div class="dialog-heading">
+                <h2 id="picture-title">Фото товара</h2>
+                <button class="button icon-button" data-close type="button" aria-label="Закрыть">×</button>
+            </div>
+            <img id="picture-image" alt="">
+        </div>
+    </dialog>
+
     <dialog id="photos-dialog" aria-labelledby="photos-title">
         <div class="photo-dialog-body">
             <div class="dialog-heading">
@@ -181,7 +236,10 @@
     <template id="item-template">
         <li class="data-row item-grid">
             <input type="checkbox" class="label-select" data-label-select>
-            <div><strong data-name></strong><span class="muted meta" data-sku></span><span class="shelf" data-shelf></span></div>
+            <div class="catalog-product">
+                <button class="product-thumb" data-product-thumb type="button" hidden aria-label="Увеличить фото"></button>
+                <div><strong data-name></strong><span class="muted meta" data-sku></span><span class="shelf" data-shelf></span></div>
+            </div>
             <div class="item-stock"><strong data-stock></strong><span class="muted meta" data-minimum></span></div>
             <div class="row-actions">
                 <button class="button button-in" type="button" data-action="in">Приход</button>

@@ -1,5 +1,8 @@
+import { isolateProduct, newCanvas } from './photo-background.js';
+
 export const PHOTO_MODEL = 'mobilenet-v2-075-v1';
 const PHOTO_SIZE = 224;
+const MAX_PHOTO_BYTES = 40 * 1024;
 let worker;
 let sequence = 0;
 const pending = new Map();
@@ -41,30 +44,24 @@ export async function readPhoto(file) {
     }
 }
 
-export async function preparePhoto(file, { keepThumbnail = false } = {}) {
-    const image = await readPhoto(file);
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = PHOTO_SIZE;
+function signatureFor(source, centerCrop) {
+    const canvas = newCanvas(PHOTO_SIZE, PHOTO_SIZE);
     const context = canvas.getContext('2d', { willReadFrequently: true });
-    try {
-        const side = Math.min(image.width, image.height);
-        context.fillStyle = '#eceee5';
-        context.fillRect(0, 0, PHOTO_SIZE, PHOTO_SIZE);
-        context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2,
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, PHOTO_SIZE, PHOTO_SIZE);
+    if (centerCrop) {
+        const side = Math.min(source.width, source.height);
+        context.drawImage(source, (source.width - side) / 2, (source.height - side) / 2,
             side, side, 0, 0, PHOTO_SIZE, PHOTO_SIZE);
-    } finally {
-        image.close?.();
-    }
-    let thumbnail;
-    if (keepThumbnail) {
-        const jpg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.74));
-        if (!jpg || jpg.size > 65_536) throw new Error('Не удалось подготовить фото.');
-        thumbnail = new Uint8Array(await jpg.arrayBuffer());
+    } else {
+        const scale = PHOTO_SIZE / Math.max(source.width, source.height);
+        const width = source.width * scale, height = source.height * scale;
+        context.drawImage(source, (PHOTO_SIZE - width) / 2, (PHOTO_SIZE - height) / 2, width, height);
     }
     const pixels = context.getImageData(0, 0, PHOTO_SIZE, PHOTO_SIZE);
     const imageWorker = getWorker();
     const id = ++sequence;
-    const signature = await new Promise((resolve, reject) => {
+    return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
             pending.delete(id);
             reject(new Error('Загрузка модели заняла слишком много времени. Попробуйте ещё раз.'));
@@ -75,7 +72,42 @@ export async function preparePhoto(file, { keepThumbnail = false } = {}) {
         });
         imageWorker.postMessage({ id, image: pixels }, [pixels.data.buffer]);
     });
-    return { thumbnail, signature, model: PHOTO_MODEL };
+}
+
+function scaledPhoto(image, maxSide) {
+    const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
+    const canvas = newCanvas(Math.max(1, Math.round(image.width * scale)), Math.max(1, Math.round(image.height * scale)));
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas;
+}
+
+async function compressedPhoto(source) {
+    for (const side of [640, 480, 320, 224]) {
+        const canvas = scaledPhoto(source, side);
+        for (const quality of [0.8, 0.64, 0.5]) {
+            const jpg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+            if (jpg && jpg.size <= MAX_PHOTO_BYTES) return new Uint8Array(await jpg.arrayBuffer());
+        }
+    }
+    throw new Error('Не удалось подготовить фото.');
+}
+
+export async function preparePhoto(file, { keepThumbnail = false, cleanBackground = true, compareLegacy = false } = {}) {
+    const image = await readPhoto(file);
+    let source;
+    try {
+        source = scaledPhoto(image, 960);
+    } finally {
+        image.close?.();
+    }
+    const isolated = cleanBackground ? await isolateProduct(source) : null;
+    const selected = isolated || source;
+    const [signature, legacySignature, thumbnail] = await Promise.all([
+        signatureFor(selected, !isolated),
+        compareLegacy && isolated ? signatureFor(source, true) : undefined,
+        keepThumbnail ? compressedPhoto(selected) : undefined
+    ]);
+    return { thumbnail, signature, legacySignature, backgroundRemoved: Boolean(isolated), model: PHOTO_MODEL };
 }
 
 function similarity(left, right) {
@@ -91,11 +123,12 @@ function similarity(left, right) {
     return normA && normB ? dot / Math.sqrt(normA * normB) : -1;
 }
 
-export function bestPhotoMatches(signature, references, products) {
+export function bestPhotoMatches(signature, references, products, legacySignature) {
     const ranked = new Map();
     for (const reference of references) {
         if (!products.has(reference.sku) || reference.model !== PHOTO_MODEL) continue;
-        const score = similarity(signature, reference.signature);
+        const score = Math.max(similarity(signature, reference.signature),
+            legacySignature ? similarity(legacySignature, reference.signature) : -1);
         if (score < 0.55 || score <= (ranked.get(reference.sku)?.score ?? -1)) continue;
         ranked.set(reference.sku, { ...reference, score });
     }

@@ -1,8 +1,10 @@
 import { firebaseConfig } from './firebase-config.js';
-import { formatQuantity, needsStock, parseQuantity } from './stock.js';
-import { setupPhotos } from './photo-ui.js?v=3';
-import { setupLabelCapture } from './label-ui.js';
-import { compareMovements, defaultPeriods, makeTable, printDocument, printLabels, reportPeriod } from './reports.js';
+import { formatQuantity, needsStock, parseQuantity } from './stock.js?v=4';
+import { setupPhotos } from './photo-ui.js?v=4';
+import { setupLabelCapture } from './label-ui.js?v=4';
+import { compareMovements, defaultPeriods, makeTable, printDocument, printLabels, reportPeriod } from './reports.js?v=4';
+import { locale, setupLanguage, t } from './language.js';
+import { setupThumbnails } from './thumbnails.js';
 
 const byId = id => document.getElementById(id);
 const workspace = byId('workspace');
@@ -24,10 +26,8 @@ const messages = {
     'auth/network-request-failed': 'Нет связи с Google. Проверьте интернет и повторите.'
 };
 const pageSize = 35;
-const dateFormat = new Intl.DateTimeFormat('ru', {
-    dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Prague'
-});
-const collator = new Intl.Collator('ru', { numeric: true, sensitivity: 'base' });
+let collator;
+let dateFormat;
 
 let store;
 let session = 0;
@@ -40,20 +40,34 @@ let move;
 let stopWatchingMember;
 let stopWatchingItems;
 let stopWatchingHistory;
+let stopWatchingReceipts;
+let receipts = [];
+let receiptsMessage = 'Загружаем поступления…';
+let historyEntries = [];
 let cursors = [null];
 let nextCursor;
-let view = 'items';
+let view = 'home';
 let reportGeneration = 0;
+let reportEntries;
+const texts = new Map();
+const thumbnails = setupThumbnails({ byId, getStore: () => store });
 const photos = setupPhotos({
     byId, getStore: () => store, getProducts: () => products, openMovement,
-    openNewItem: photo => openItem(undefined, photo), showMessage, errorText
+    openNewItem: photo => openItem(undefined, photo), showMessage, errorText,
+    enlarge: thumbnails.open,
+    onPhotoSaved(sku) {
+        thumbnails.invalidate(sku);
+        renderItems();
+        if (view === 'home') renderDashboard();
+    }
 });
 const labelCapture = setupLabelCapture(itemForm, byId, showMessage);
 const reportColumns = ['Товар', 'Приход 1', 'Приход 2', 'Разница', 'Расход 1', 'Расход 2', 'Остаток сейчас'];
 
 function showMessage(id, message) {
     const element = byId(id);
-    element.textContent = message;
+    texts.set(id, message);
+    element.textContent = t(message);
     element.hidden = !message;
 }
 
@@ -72,8 +86,65 @@ function fill(row, field, content) {
     return element;
 }
 
+function sortedProducts() {
+    return [...products.values()].sort((a, b) => collator.compare(a.name, b.name) || collator.compare(a.id, b.id));
+}
+
+function dashboardRow({ name, description, amount, detail, sku }) {
+    const row = document.createElement('li');
+    row.className = 'dashboard-row';
+    const group = document.createElement('div');
+    group.className = 'catalog-product';
+    if (sku) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'product-thumb';
+        button.dataset.productThumb = sku;
+        button.hidden = true;
+        group.append(button);
+    }
+    const text = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = name;
+    const meta = document.createElement('span');
+    meta.className = 'meta muted';
+    meta.textContent = description;
+    text.append(title, meta);
+    group.append(text);
+    const value = document.createElement('div');
+    value.className = 'dashboard-value';
+    const quantity = document.createElement('strong');
+    quantity.textContent = amount;
+    value.append(quantity);
+    if (detail) {
+        const stamp = document.createElement('time');
+        stamp.className = 'meta muted';
+        stamp.dateTime = detail.toISOString();
+        stamp.textContent = dateFormat.format(detail);
+        value.append(stamp);
+    }
+    row.append(group, value);
+    return row;
+}
+
+function renderDashboard() {
+    const stock = sortedProducts().slice(0, 6);
+    const rows = stock.map(item => dashboardRow({
+        name: item.name, description: [item.id, item.shelf].filter(Boolean).join(' · '),
+        amount: readableStock(item.stock, item.unit), sku: item.id
+    }));
+    byId('home-stock').replaceChildren(...rows);
+    rows.forEach((row, index) => thumbnails.observe(row.querySelector('[data-product-thumb]'), stock[index]));
+    showMessage('home-stock-empty', rows.length ? '' : itemsLoaded ? 'Список пуст. Добавьте первый товар.' : 'Загружаем товары…');
+    byId('home-receipts').replaceChildren(...receipts.map(entry => dashboardRow({
+        name: products.get(entry.sku)?.name || entry.name,
+        description: entry.sku, amount: `+${readableStock(entry.amount, entry.unit)}`, detail: entry.createdAt.toDate()
+    })));
+    showMessage('home-receipts-empty', receipts.length ? '' : receiptsMessage);
+}
+
 function renderItems() {
-    const all = [...products.values()].sort((a, b) => collator.compare(a.name, b.name) || collator.compare(a.id, b.id));
+    const all = sortedProducts();
     const search = byId('item-search').value.trim().toLocaleLowerCase();
     const lowOnly = byId('low-only').checked;
     const visible = all.filter(item => (!lowOnly || needsStock(item))
@@ -88,20 +159,21 @@ function renderItems() {
         row.dataset.sku = item.id;
         const label = row.querySelector('[data-label-select]');
         label.checked = labelSelection.has(item.id);
-        label.setAttribute('aria-label', `Печатать наклейку для ${item.name}`);
+        label.setAttribute('aria-label', t('Печатать наклейку для {name}', { name: item.name }));
         fill(row, 'name', item.name);
         fill(row, 'sku', item.id);
         fill(row, 'shelf', item.shelf || '').hidden = !item.shelf;
-        fill(row, 'minimum', item.minimum ? `Мин. ${readableStock(item.minimum, item.unit)}` : '');
+        fill(row, 'minimum', item.minimum ? t('Мин. {amount}', { amount: readableStock(item.minimum, item.unit) }) : '');
         fill(row, 'stock', readableStock(item.stock, item.unit)).classList.toggle('stock-low', needsStock(item));
         row.querySelector('[data-action="out"]').disabled = item.stock === 0;
         const edit = row.querySelector('[data-action="edit"]');
-        edit.setAttribute('aria-label', `Редактировать ${item.name}`);
-        edit.title = 'Редактировать товар';
+        edit.setAttribute('aria-label', t('Редактировать {name}', { name: item.name }));
+        edit.title = t('Редактировать товар');
         return row;
     });
 
     byId('item-rows').replaceChildren(...rows);
+    rows.forEach((row, index) => thumbnails.observe(row.querySelector('[data-product-thumb]'), visible[index]));
     let empty = 'Загружаем товары…';
     if (itemsLoaded) empty = all.length ? 'Товары не найдены.' : 'Список пуст. Добавьте первый товар.';
     showMessage('items-empty', rows.length ? '' : empty);
@@ -111,36 +183,39 @@ function renderItems() {
 function updatePrintButton() {
     const button = byId('print-labels');
     button.disabled = labelSelection.size === 0;
-    button.textContent = labelSelection.size ? `Наклейки (${labelSelection.size})` : 'Наклейки';
+    button.textContent = labelSelection.size ? t('Наклейки ({count})', { count: labelSelection.size }) : t('Наклейки');
 }
 
 function describeEdit({ before, after }) {
     if (!before) return [after.shelf, after.unit].filter(Boolean).join(' · ');
     const changed = [];
     if (before.name !== after.name) changed.push(`${before.name} → ${after.name}`);
-    if (before.shelf !== after.shelf) changed.push(`Ячейка ${before.shelf || '—'} → ${after.shelf || '—'}`);
+    if (before.shelf !== after.shelf) changed.push(t('Ячейка {before} → {after}', { before: before.shelf || '—', after: after.shelf || '—' }));
     if (before.minimum !== after.minimum) {
-        changed.push(`Минимум ${formatQuantity(before.minimum)} → ${readableStock(after.minimum, after.unit)}`);
+        changed.push(t('Минимум {before} → {after}', {
+            before: formatQuantity(before.minimum), after: readableStock(after.minimum, after.unit)
+        }));
     }
     return changed.join('\n');
 }
 
 function renderHistory(entries, cursor) {
+    historyEntries = entries;
     nextCursor = cursor;
     const rows = entries.map(entry => {
         const row = byId('history-template').content.firstElementChild.cloneNode(true);
         if (entry.direction) {
             const incoming = entry.direction === 'in';
             fill(row, 'name', entry.name);
-            fill(row, 'kind', `${incoming ? 'Приход' : 'Расход'} · ${entry.sku}`);
+            fill(row, 'kind', `${t(incoming ? 'Приход' : 'Расход')} · ${entry.sku}`);
             fill(row, 'note', entry.note).hidden = !entry.note;
             fill(row, 'amount', `${incoming ? '+' : '−'}${readableStock(entry.amount, entry.unit)}`)
                 .classList.add(incoming ? 'change-in' : 'change-out');
-            fill(row, 'balance', `Остаток ${readableStock(entry.stockAfter, entry.unit)}`);
+            fill(row, 'balance', t('Остаток {amount}', { amount: readableStock(entry.stockAfter, entry.unit) }));
         } else {
             fill(row, 'name', entry.after?.name || products.get(entry.sku)?.name || entry.sku);
             fill(row, 'kind', entry.sku);
-            fill(row, 'amount', entry.after ? (entry.before ? 'Карточка изменена' : 'Товар добавлен') : 'Фото добавлено');
+            fill(row, 'amount', t(entry.after ? (entry.before ? 'Карточка изменена' : 'Товар добавлен') : 'Фото добавлено'));
             if (entry.after) fill(row, 'note', describeEdit(entry));
         }
         const date = entry.createdAt.toDate();
@@ -157,6 +232,7 @@ function renderHistory(entries, cursor) {
 
 function watchHistory() {
     stopWatchingHistory?.();
+    historyEntries = [];
     byId('history-rows').replaceChildren();
     byId('history-pages').hidden = true;
     showMessage('history-empty', 'Загружаем журнал…');
@@ -167,10 +243,15 @@ function watchHistory() {
 function stopWatchingStock() {
     stopWatchingItems?.();
     stopWatchingHistory?.();
+    stopWatchingReceipts?.();
     stopWatchingItems = undefined;
     stopWatchingHistory = undefined;
+    stopWatchingReceipts = undefined;
+    receipts = [];
+    receiptsMessage = 'Загружаем поступления…';
     for (const dialog of [itemDialog, moveDialog]) dialog.close();
     labelCapture.clear();
+    thumbnails.clear();
     products.clear();
     itemsLoaded = false;
     photos.reset();
@@ -178,6 +259,8 @@ function stopWatchingStock() {
     invalidateReport();
     byId('item-rows').replaceChildren();
     byId('history-rows').replaceChildren();
+    byId('home-receipts').replaceChildren();
+    byId('home-stock').replaceChildren();
 }
 
 function setGate(message, canSignIn = false) {
@@ -205,6 +288,7 @@ function openWorkspace() {
         byId('add-item').disabled = false;
         byId('take-photo').disabled = false;
         renderItems();
+        if (view === 'home') renderDashboard();
         if (view === 'scan') photos.renderSearch();
         const selected = moveDialog.open && products.get(move?.sku);
         if (selected) updateMovementStock(selected);
@@ -213,7 +297,7 @@ function openWorkspace() {
 
 function applyLayout() {
     workspace.classList.toggle('phone-intake', phoneLayout.matches);
-    switchView(phoneLayout.matches ? 'scan' : 'items');
+    switchView(phoneLayout.matches ? 'scan' : 'home');
 }
 
 phoneLayout.addEventListener('change', () => {
@@ -222,6 +306,7 @@ phoneLayout.addEventListener('change', () => {
 
 function switchView(next) {
     view = next;
+    workspace.dataset.screen = next;
     for (const button of document.querySelectorAll('[data-view]')) {
         const current = button.dataset.view === next;
         button.setAttribute('aria-pressed', String(current));
@@ -236,13 +321,33 @@ function switchView(next) {
     }
     if (next === 'scan') photos.renderSearch();
     if (next === 'report') byId('print-stock').disabled = products.size === 0;
+    if (next === 'items') renderItems();
+    if (next === 'home') {
+        renderDashboard();
+        if (!stopWatchingReceipts) stopWatchingReceipts = store.watchReceipts(entries => {
+            receipts = entries;
+            receiptsMessage = 'Поступлений пока нет.';
+            if (view === 'home') renderDashboard();
+        }, error => {
+            receiptsMessage = errorText(error);
+            if (view === 'home') renderDashboard();
+        });
+    } else {
+        stopWatchingReceipts?.();
+        stopWatchingReceipts = undefined;
+    }
 }
 
 function handleUser(user) {
     const userSession = ++session;
     stopWatchingMember?.();
     byId('account').hidden = !user;
-    byId('account-name').textContent = user?.email || '';
+    byId('account').open = false;
+    const profileName = user?.displayName || user?.email?.split('@')[0] || '';
+    const pieces = profileName.match(/[\p{L}\p{N}]+/gu) || [];
+    byId('account-initials').textContent = pieces.slice(0, 2).map(piece => [...piece][0].toLocaleUpperCase(locale())).join('') || '–';
+    byId('account-name').textContent = profileName;
+    byId('account-email').textContent = user?.email || '';
     if (!user) {
         setGate('Войдите с Google-аккаунтом, которому открыт доступ к складу.', true);
         return;
@@ -272,8 +377,8 @@ function openItem(item, capture) {
     itemForm.elements.unit.readOnly = Boolean(item);
     itemForm.elements.name.autofocus = !capture;
     byId('take-label-photo').autofocus = Boolean(capture);
-    byId('item-title').textContent = item ? 'Редактировать товар' : 'Новый товар';
-    itemForm.querySelector('[type="submit"]').textContent = capture ? 'Сохранить товар и фото' : 'Сохранить товар';
+    byId('item-title').textContent = t(item ? 'Редактировать товар' : 'Новый товар');
+    itemForm.querySelector('[type="submit"]').textContent = t(capture ? 'Сохранить товар и фото' : 'Сохранить товар');
     byId('manage-item-photos').hidden = !item;
     showMessage('item-error', '');
     labelCapture.start(capture);
@@ -287,7 +392,7 @@ function openMovement(item, direction) {
     byId('move-direction').value = move.direction;
     byId('move-direction').autofocus = !direction;
     moveForm.elements.amount.autofocus = Boolean(direction);
-    byId('move-title').textContent = !direction ? 'Движение товара' : direction === 'in' ? 'Приход' : 'Расход';
+    byId('move-title').textContent = t(!direction ? 'Движение товара' : direction === 'in' ? 'Приход' : 'Расход');
     updateMovementSubmit();
     byId('move-item').textContent = `${item.name} · ${item.id}`;
     updateMovementStock(item);
@@ -296,16 +401,17 @@ function openMovement(item, direction) {
 }
 
 function updateMovementSubmit() {
-    byId('move-submit').textContent = move.direction === 'in' ? 'Записать приход' : 'Записать расход';
+    byId('move-submit').textContent = t(move.direction === 'in' ? 'Записать приход' : 'Записать расход');
 }
 
 function updateMovementStock(item) {
-    byId('move-stock').textContent = `Остаток ${readableStock(item.stock, item.unit)}`;
+    byId('move-stock').textContent = t('Остаток {amount}', { amount: readableStock(item.stock, item.unit) });
     byId('move-direction').options[1].disabled = item.stock === 0;
 }
 
 function invalidateReport() {
     reportGeneration += 1;
+    reportEntries = undefined;
     byId('report-output').replaceChildren();
     byId('print-report').disabled = true;
     showMessage('report-status', '');
@@ -321,20 +427,29 @@ async function loadReport() {
         showMessage('report-status', 'Собираем сводку…');
         const entries = await Promise.all([store.reportMovements(first), store.reportMovements(second)]);
         if (generation !== reportGeneration) return;
-        const rows = compareMovements(entries[0], entries[1], products);
-        if (!rows.length) {
-            showMessage('report-status', 'За выбранные периоды операций нет.');
-            return;
-        }
-        const report = document.createElement('div');
-        report.className = 'report-scroll';
-        report.append(makeTable(reportColumns, rows, `Период 1 · ${first.label}    |    Период 2 · ${second.label}`));
-        byId('report-output').replaceChildren(report);
-        byId('print-report').disabled = false;
-        showMessage('report-status', '');
+        reportEntries = entries;
+        renderReport();
     } catch (error) {
         if (generation === reportGeneration) showMessage('report-status', errorText(error));
     }
+}
+
+function renderReport() {
+    if (!reportEntries) return;
+    const rows = compareMovements(reportEntries[0], reportEntries[1], products);
+    if (!rows.length) {
+        showMessage('report-status', 'За выбранные периоды операций нет.');
+        return;
+    }
+    const fields = reportForm.elements;
+    const first = reportPeriod(fields.from1.value, fields.to1.value);
+    const second = reportPeriod(fields.from2.value, fields.to2.value);
+    const report = document.createElement('div');
+    report.className = 'report-scroll';
+    report.append(makeTable(reportColumns, rows, `${t('Период 1')} · ${first.label}    |    ${t('Период 2')} · ${second.label}`));
+    byId('report-output').replaceChildren(report);
+    byId('print-report').disabled = false;
+    showMessage('report-status', '');
 }
 
 async function submitForm(form, errorId, save, confirmation, afterSave) {
@@ -362,6 +477,7 @@ async function submitForm(form, errorId, save, confirmation, afterSave) {
 }
 
 byId('item-search').addEventListener('input', renderItems);
+byId('home-open-items').addEventListener('click', () => switchView('items'));
 byId('low-only').addEventListener('change', renderItems);
 byId('item-rows').addEventListener('change', event => {
     if (!event.target.matches('[data-label-select]')) return;
@@ -375,7 +491,7 @@ byId('print-labels').addEventListener('click', () => {
     if (selected.length) printLabels(selected);
 });
 byId('print-stock').addEventListener('click', () => {
-    const all = [...products.values()].sort((a, b) => collator.compare(a.name, b.name));
+    const all = sortedProducts();
     if (!all.length) return;
     const rows = all.map(item => [item.name, item.id, item.shelf || '—',
         readableStock(item.stock, item.unit), readableStock(item.minimum, item.unit)]);
@@ -485,9 +601,26 @@ byId('sign-out').addEventListener('click', async event => {
     }
 });
 
+function updateLocaleFormats() {
+    collator = new Intl.Collator(locale(), { numeric: true, sensitivity: 'base' });
+    dateFormat = new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Prague' });
+}
+
+setupLanguage(byId('language'), () => {
+    updateLocaleFormats();
+    for (const [id, message] of texts) showMessage(id, message);
+    if (workspace.hidden) return;
+    if (view === 'items') renderItems();
+    if (view === 'home') renderDashboard();
+    if (view === 'scan') photos.renderSearch();
+    if (view === 'history' && historyEntries.length) renderHistory(historyEntries, nextCursor);
+    if (view === 'report') renderReport();
+});
+updateLocaleFormats();
+
 if (firebaseConfig) {
     try {
-        const { connectWarehouse } = await import('./firebase-store.js?v=3');
+        const { connectWarehouse } = await import('./firebase-store.js?v=4');
         store = await connectWarehouse(firebaseConfig);
         store.watchUser(handleUser);
     } catch {

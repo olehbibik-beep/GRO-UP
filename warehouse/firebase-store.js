@@ -91,6 +91,9 @@ export async function connectWarehouse(config) {
             }, fail);
         },
         watchItems: (receive, fail) => watchDocuments(items, receive, fail),
+        watchReceipts: (receive, fail) => watchDocuments(
+            query(movements, where('direction', '==', 'in'), orderBy('createdAt', 'desc'), limit(6)), receive, fail
+        ),
         watchHistory(kind, count, cursor, receive, fail) {
             const constraints = [orderBy('createdAt', 'desc'), limit(count + 1)];
             if (cursor) constraints.push(startAfter(cursor));
@@ -115,6 +118,10 @@ export async function connectWarehouse(config) {
                 if (photoCache === cached) photoCache = undefined;
                 throw error;
             }
+        },
+        async getCoverPhoto(sku) {
+            const snapshot = await getDocsFromServer(query(photos, where('sku', '==', sku), limit(1)));
+            return snapshot.docs[0]?.data().thumbnail.toUint8Array();
         },
         async addPhoto({ id, sku, model, signature, thumbnail }) {
             const actor = currentActor();

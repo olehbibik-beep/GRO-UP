@@ -1,8 +1,8 @@
+import { locale, t } from './language.js';
+
 const zone = 'Europe/Prague';
 const localDate = new Intl.DateTimeFormat('sv-SE', { timeZone: zone, dateStyle: 'short' });
 const zoneOffset = new Intl.DateTimeFormat('en', { timeZone: zone, timeZoneName: 'longOffset' });
-const printDate = new Intl.DateTimeFormat('ru', { timeZone: zone, dateStyle: 'short' });
-const integer = new Intl.NumberFormat('ru');
 const dayMs = 86_400_000;
 
 function shiftDate(iso, days) {
@@ -26,6 +26,7 @@ export function reportPeriod(from, to) {
     if (!from || !to || from > to) throw new Error('В каждом периоде дата «С» должна быть не позже даты «По».');
     const start = localMidnight(from);
     const end = localMidnight(shiftDate(to, 1));
+    const printDate = new Intl.DateTimeFormat(locale(), { timeZone: zone, dateStyle: 'short' });
     const label = [from, to].map(date => printDate.format(new Date(`${date}T12:00:00Z`))).join(' — ');
     return { start, end, label };
 }
@@ -34,7 +35,9 @@ function sumUnit(amount, unit, signed = false) {
     const magnitude = amount < 0n ? -amount : amount;
     const decimals = String(magnitude % 1000n).padStart(3, '0').replace(/0+$/, '');
     const sign = amount < 0n ? '−' : signed && amount > 0n ? '+' : '';
-    return `${sign}${integer.format(magnitude / 1000n)}${decimals ? ',' + decimals : ''} ${unit}`;
+    const integer = new Intl.NumberFormat(locale());
+    const separator = locale() === 'en-GB' ? '.' : ',';
+    return `${sign}${integer.format(magnitude / 1000n)}${decimals ? separator + decimals : ''} ${unit}`;
 }
 
 export function compareMovements(first, second, products) {
@@ -52,7 +55,7 @@ export function compareMovements(first, second, products) {
             column[index] += BigInt(amount);
         }
     });
-    return [...totals].sort((a, b) => a[1].item.name.localeCompare(b[1].item.name, 'ru')).map(([sku, row]) => {
+    return [...totals].sort((a, b) => a[1].item.name.localeCompare(b[1].item.name, locale())).map(([sku, row]) => {
         const { item: { unit, stock, name }, receipts, issues } = row;
         const delta = receipts[1] - receipts[0];
         return [
@@ -70,7 +73,7 @@ export function makeTable(headers, rows, caption) {
     for (const name of headers) {
         const cell = document.createElement('th');
         cell.scope = 'col';
-        cell.textContent = name;
+        cell.textContent = t(name);
         heading.append(cell);
     }
     const body = table.createTBody();
@@ -86,7 +89,7 @@ const printOutput = () => document.getElementById('print-output');
 export function printDocument(title, content) {
     const output = printOutput();
     const heading = document.createElement('h2');
-    heading.textContent = title;
+    heading.textContent = t(title);
     output.replaceChildren(heading, content);
     document.body.classList.add('printing');
     window.print();
