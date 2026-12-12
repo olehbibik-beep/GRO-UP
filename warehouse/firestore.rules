@@ -1,0 +1,76 @@
+rules_version = '2';
+service cloud.firestore {
+    match /databases/{database}/documents {
+        function verifiedGoogleUser() {
+            return request.auth != null && request.auth.token.email_verified == true
+                && request.auth.token.firebase.sign_in_provider == 'google.com';
+        }
+
+        function teamMember() {
+            return verifiedGoogleUser()
+                && get(/databases/$(database)/documents/members/$(request.auth.token.email.lower())).data.active == true;
+        }
+
+        match /members/{email} {
+            allow get: if verifiedGoogleUser() && email == request.auth.token.email.lower();
+        }
+
+        match /products/{sku} {
+            function validDetails(data) {
+                let name = data.name;
+                let minimum = data.minimum;
+                return (name is string && name.size() > 0 && name.size() <= 100)
+                    && (minimum is int && minimum >= 0 && minimum <= 999999999999);
+            }
+
+            function newMovement(id) {
+                let entry = /databases/$(database)/documents/movements/$(id);
+                return !exists(entry) && getAfter(entry).data.sku == sku;
+            }
+
+            function stockUpdate(data) {
+                let stock = data.stock;
+                let id = data.lastMovement;
+                let changes = data.diff(resource.data).affectedKeys();
+                return (stock is int && stock >= 0 && stock <= 999999999999)
+                    && changes.hasOnly(['stock', 'lastMovement'])
+                    && id.matches('[0-9a-f-]{36}') && newMovement(id);
+            }
+
+            allow read: if teamMember();
+            allow create: if teamMember()
+                && request.resource.data.keys().hasOnly(['name', 'minimum', 'stock', 'lastMovement', 'unit'])
+                && sku.matches('[A-Z0-9][A-Z0-9_-]{0,31}')
+                && validDetails(request.resource.data)
+                && (request.resource.data.unit is string && request.resource.data.unit.size() > 0
+                    && request.resource.data.unit.size() <= 16)
+                && (request.resource.data.stock == 0 && request.resource.data.lastMovement == '');
+            allow update: if teamMember() && stockUpdate(request.resource.data);
+            allow update: if teamMember() && validDetails(request.resource.data)
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'minimum']);
+        }
+
+        match /movements/{id} {
+            function validEntry(data) {
+                return data.keys().hasOnly(['sku', 'name', 'unit', 'amount', 'direction', 'note', 'stockAfter', 'actor', 'createdAt'])
+                    && (data.amount is int && data.amount > 0 && data.direction in ['in', 'out'])
+                    && (data.note is string && data.note.size() <= 240)
+                    && (data.actor == request.auth.token.email && data.createdAt == request.time);
+            }
+
+            function stockChanged(data) {
+                let product = /databases/$(database)/documents/products/$(data.sku);
+                let before = get(product).data;
+                let after = getAfter(product).data;
+                let delta = data.direction == 'in' ? data.amount : -data.amount;
+                return (after.lastMovement == id && before.lastMovement != id)
+                    && (after.stock == before.stock + delta && data.stockAfter == after.stock)
+                    && (data.name == before.name && data.unit == before.unit);
+            }
+
+            allow get: if teamMember();
+            allow list: if teamMember() && request.query.limit <= 500;
+            allow create: if teamMember() && validEntry(request.resource.data) && stockChanged(request.resource.data);
+        }
+    }
+}

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#292f32">
+    <title>Склад · five.surf</title>
+    <link rel="icon" href="../icon-512.png">
+    <link rel="stylesheet" href="./warehouse.css">
+    <script type="module" src="./warehouse.js"></script>
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a class="back" href="../index.html" aria-label="На главную five.surf">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m10 5-7 7 7 7M3 12h18"/></svg>
+                <span>five.surf</span>
+            </a>
+            <div class="account" id="account" hidden>
+                <span id="account-name"></span>
+                <button class="button button-quiet" id="sign-out" type="button">Выйти</button>
+            </div>
+        </div>
+    </header>
+
+    <main>
+        <section class="gate" id="gate">
+            <div class="warehouse-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 21V8l9-5 9 5v13H3Zm4 0V11h10v10M7 15h10m-10 3h10" stroke-linejoin="round"/></svg>
+            </div>
+            <h1>Склад</h1>
+            <p id="gate-status" role="status">Загружаем склад…</p>
+            <button class="button button-primary" id="sign-in" type="button" hidden>Войти через Google</button>
+            <noscript>Для работы склада включите JavaScript.</noscript>
+        </section>
+
+        <section id="workspace" hidden>
+            <div class="page-title">
+                <h1>Склад</h1>
+                <button class="button button-primary" id="add-item" type="button">+ Товар</button>
+            </div>
+            <div class="summary">
+                <div class="metric"><span>Товаров</span><strong id="item-count">—</strong></div>
+                <div class="metric metric-mint"><span>В наличии</span><strong id="stock-count">—</strong></div>
+                <div class="metric metric-sand"><span>К пополнению</span><strong id="low-count">—</strong></div>
+            </div>
+            <nav class="tabs" aria-label="Разделы склада">
+                <button type="button" aria-pressed="true" data-view="items">Остатки</button>
+                <button type="button" aria-pressed="false" data-view="history">Журнал</button>
+            </nav>
+            <p class="notice notice-error" id="workspace-error" role="alert" hidden></p>
+            <p class="notice" id="workspace-status" role="status" hidden></p>
+
+            <section class="panel" id="items" aria-label="Остатки">
+                <div class="toolbar">
+                    <label class="search">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
+                        <input id="item-search" type="search" placeholder="Название или артикул" aria-label="Поиск по названию или артикулу">
+                    </label>
+                    <label class="check"><input id="low-only" type="checkbox"> К пополнению</label>
+                </div>
+                <div class="table-head item-grid" aria-hidden="true"><span>Товар</span><span>Остаток</span><span>Операции</span></div>
+                <ul class="rows" id="item-rows" aria-label="Товары"></ul>
+                <p class="empty" id="items-empty" role="status">Загружаем товары…</p>
+            </section>
+
+            <section class="panel" id="history" aria-label="Журнал операций" hidden>
+                <div class="table-head history-grid" aria-hidden="true"><span>Товар и операция</span><span>Изменение</span><span>Когда и кем</span></div>
+                <ul class="rows" id="history-rows" aria-label="Операции"></ul>
+                <p class="empty" id="history-empty" role="status">Загружаем журнал…</p>
+                <div class="history-pages" id="history-pages" hidden>
+                    <button class="button button-subtle" id="history-prev" type="button">← Новее</button>
+                    <button class="button button-subtle" id="history-next" type="button">Старее →</button>
+                </div>
+            </section>
+        </section>
+    </main>
+
+    <dialog id="item-dialog" aria-labelledby="item-title">
+        <form id="item-form">
+            <div class="dialog-heading">
+                <h2 id="item-title">Новый товар</h2>
+                <button class="button icon-button" data-close type="button" aria-label="Закрыть">×</button>
+            </div>
+            <label>Название<input name="name" maxlength="100" required autofocus></label>
+            <div class="form-pair">
+                <label>Артикул<input name="sku" maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,31}" title="Латинские буквы, цифры, дефис или подчёркивание" required></label>
+                <label>Единица<input name="unit" maxlength="16" placeholder="шт., кг, л…" required></label>
+            </div>
+            <label>Минимальный остаток<input name="minimum" inputmode="decimal" maxlength="14" placeholder="0"></label>
+            <p class="form-error" id="item-error" role="alert" hidden></p>
+            <button class="button button-primary submit" type="submit">Сохранить товар</button>
+        </form>
+    </dialog>
+
+    <dialog id="move-dialog" aria-labelledby="move-title">
+        <form id="move-form">
+            <div class="dialog-heading">
+                <h2 id="move-title"></h2>
+                <button class="button icon-button" data-close type="button" aria-label="Закрыть">×</button>
+            </div>
+            <p class="move-item" id="move-item"></p>
+            <p class="muted" id="move-stock"></p>
+            <label>Количество<input name="amount" inputmode="decimal" maxlength="14" required autofocus></label>
+            <label>Комментарий <span class="muted">(по желанию)</span><textarea name="note" rows="2" maxlength="240"></textarea></label>
+            <p class="form-error" id="move-error" role="alert" hidden></p>
+            <button class="button button-primary submit" id="move-submit" type="submit"></button>
+        </form>
+    </dialog>
+
+    <template id="item-template">
+        <li class="data-row item-grid">
+            <div><strong data-name></strong><span class="muted meta" data-sku></span></div>
+            <div class="item-stock"><strong data-stock></strong><span class="muted meta" data-minimum></span></div>
+            <div class="row-actions">
+                <button class="button button-in" type="button" data-action="in">Приход</button>
+                <button class="button button-out" type="button" data-action="out">Расход</button>
+                <button class="button button-subtle icon-button" type="button" data-action="edit">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m14 6 4 4m-13 9 4.5-1 10-10a2.8 2.8 0 0 0-4-4l-10 10L5 19Z" stroke-linejoin="round"/></svg>
+                </button>
+            </div>
+        </li>
+    </template>
+    <template id="history-template">
+        <li class="data-row history-grid">
+            <div><strong data-name></strong><span class="muted meta" data-kind></span><span class="comment" data-note></span></div>
+            <div><strong data-amount></strong><span class="muted meta" data-balance></span></div>
+            <div class="history-person"><time data-date></time><span class="muted meta" data-actor></span></div>
+        </li>
+    </template>
+</body>
+</html>
