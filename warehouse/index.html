@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#292f32">
+    <meta name="theme-color" content="#2f3527">
     <title>Склад · five.surf</title>
     <link rel="icon" href="../icon-512.png">
     <link rel="stylesheet" href="./warehouse.css">
@@ -37,34 +37,68 @@
         <section id="workspace" hidden>
             <div class="page-title">
                 <h1>Склад</h1>
-                <button class="button button-primary" id="add-item" type="button">+ Товар</button>
-            </div>
-            <div class="summary">
-                <div class="metric"><span>Товаров</span><strong id="item-count">—</strong></div>
-                <div class="metric metric-mint"><span>В наличии</span><strong id="stock-count">—</strong></div>
-                <div class="metric metric-sand"><span>К пополнению</span><strong id="low-count">—</strong></div>
             </div>
             <nav class="tabs" aria-label="Разделы склада">
                 <button type="button" aria-pressed="true" data-view="items">Остатки</button>
+                <button type="button" aria-pressed="false" data-view="scan">По фото</button>
                 <button type="button" aria-pressed="false" data-view="history">Журнал</button>
+                <button type="button" aria-pressed="false" data-view="report">Сводка</button>
             </nav>
             <p class="notice notice-error" id="workspace-error" role="alert" hidden></p>
             <p class="notice" id="workspace-status" role="status" hidden></p>
 
-            <section class="panel" id="items" aria-label="Остатки">
+            <section id="items" aria-label="Остатки">
+                <div class="summary">
+                    <div class="metric"><span>Товаров</span><strong id="item-count">—</strong></div>
+                    <div class="metric metric-mint"><span>В наличии</span><strong id="stock-count">—</strong></div>
+                    <div class="metric metric-sand"><span>К пополнению</span><strong id="low-count">—</strong></div>
+                </div>
                 <div class="toolbar">
                     <label class="search">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
-                        <input id="item-search" type="search" placeholder="Название или артикул" aria-label="Поиск по названию или артикулу">
+                        <input id="item-search" type="search" placeholder="Товар, артикул или ячейка" aria-label="Поиск товара, артикула или ячейки">
                     </label>
                     <label class="check"><input id="low-only" type="checkbox"> К пополнению</label>
+                    <div class="toolbar-actions">
+                        <button class="button button-subtle" id="print-labels" type="button" disabled>Наклейки</button>
+                        <button class="button button-primary" id="add-item" type="button">+ Товар</button>
+                    </div>
                 </div>
-                <div class="table-head item-grid" aria-hidden="true"><span>Товар</span><span>Остаток</span><span>Операции</span></div>
+                <div class="table-head item-grid" aria-hidden="true"><span></span><span>Товар</span><span>Остаток</span><span>Операции</span></div>
                 <ul class="rows" id="item-rows" aria-label="Товары"></ul>
                 <p class="empty" id="items-empty" role="status">Загружаем товары…</p>
             </section>
 
+            <section class="scan-panel" id="scan" aria-label="Поиск по фото" hidden>
+                <div class="scan-start">
+                    <button class="button scan-camera" id="take-photo" type="button">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3Z" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.25"/></svg>
+                        Сфотографировать товар
+                    </button>
+                    <input id="scan-camera-file" type="file" accept="image/*" capture="environment" hidden>
+                    <input id="scan-upload-file" type="file" accept="image/*" hidden>
+                    <button class="button button-subtle" id="upload-photo" type="button">Выбрать фото</button>
+                </div>
+                <div class="scan-options">
+                    <label class="search"><input id="scan-search" type="search" placeholder="Или найдите товар вручную" aria-label="Поиск товара вручную"></label>
+                    <label class="scan-direction">Операция
+                        <select id="scan-direction"><option value="in">Приход</option><option value="out">Расход</option></select>
+                    </label>
+                </div>
+                <p class="empty" id="scan-status" role="status" hidden></p>
+                <ul class="rows" id="scan-results" aria-label="Подходящие товары"></ul>
+            </section>
+
             <section class="panel" id="history" aria-label="Журнал операций" hidden>
+                <div class="toolbar">
+                    <label class="check">Показать
+                        <select id="history-kind">
+                            <option value="movements">Приход и расход</option>
+                            <option value="catalog">Карточки товаров</option>
+                            <option value="photos">Эталонные фото</option>
+                        </select>
+                    </label>
+                </div>
                 <div class="table-head history-grid" aria-hidden="true"><span>Товар и операция</span><span>Изменение</span><span>Когда и кем</span></div>
                 <ul class="rows" id="history-rows" aria-label="Операции"></ul>
                 <p class="empty" id="history-empty" role="status">Загружаем журнал…</p>
@@ -72,6 +106,20 @@
                     <button class="button button-subtle" id="history-prev" type="button">← Новее</button>
                     <button class="button button-subtle" id="history-next" type="button">Старее →</button>
                 </div>
+            </section>
+
+            <section id="report" aria-label="Сводка склада" hidden>
+                <form id="report-form" class="report-form">
+                    <div class="period"><strong>Период 1</strong><label>С<input name="from1" type="date" required></label><label>По<input name="to1" type="date" required></label></div>
+                    <div class="period"><strong>Период 2</strong><label>С<input name="from2" type="date" required></label><label>По<input name="to2" type="date" required></label></div>
+                    <div class="toolbar-actions">
+                        <button class="button button-primary" type="submit">Сравнить</button>
+                        <button class="button button-subtle" id="print-report" type="button" disabled>Печать сводки</button>
+                        <button class="button button-subtle" id="print-stock" type="button">Печать остатков</button>
+                    </div>
+                </form>
+                <p class="empty" id="report-status" role="status" hidden></p>
+                <div id="report-output"></div>
             </section>
         </section>
     </main>
@@ -87,10 +135,28 @@
                 <label>Артикул<input name="sku" maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,31}" title="Латинские буквы, цифры, дефис или подчёркивание" required></label>
                 <label>Единица<input name="unit" maxlength="16" placeholder="шт., кг, л…" required></label>
             </div>
-            <label>Минимальный остаток<input name="minimum" inputmode="decimal" maxlength="14" placeholder="0"></label>
+            <div class="form-pair">
+                <label>Ячейка<input name="shelf" maxlength="40" placeholder="A-01"></label>
+                <label>Минимальный остаток<input name="minimum" inputmode="decimal" maxlength="14" placeholder="0"></label>
+            </div>
+            <button class="button button-subtle" id="manage-item-photos" type="button" hidden>Фото товара</button>
             <p class="form-error" id="item-error" role="alert" hidden></p>
             <button class="button button-primary submit" type="submit">Сохранить товар</button>
         </form>
+    </dialog>
+
+    <dialog id="photos-dialog" aria-labelledby="photos-title">
+        <div class="photo-dialog-body">
+            <div class="dialog-heading">
+                <h2 id="photos-title">Фото товара</h2>
+                <button class="button icon-button" data-close type="button" aria-label="Закрыть">×</button>
+            </div>
+            <p id="photos-item" class="muted"></p>
+            <ul id="item-photos" class="photo-grid" aria-label="Эталонные фото"></ul>
+            <p id="photo-status" role="status"></p>
+            <input id="reference-file" type="file" accept="image/*" hidden>
+            <button id="add-reference" type="button" class="button button-primary">Добавить фото</button>
+        </div>
     </dialog>
 
     <dialog id="move-dialog" aria-labelledby="move-title">
@@ -110,7 +176,8 @@
 
     <template id="item-template">
         <li class="data-row item-grid">
-            <div><strong data-name></strong><span class="muted meta" data-sku></span></div>
+            <input type="checkbox" class="label-select" data-label-select>
+            <div><strong data-name></strong><span class="muted meta" data-sku></span><span class="shelf" data-shelf></span></div>
             <div class="item-stock"><strong data-stock></strong><span class="muted meta" data-minimum></span></div>
             <div class="row-actions">
                 <button class="button button-in" type="button" data-action="in">Приход</button>
@@ -128,5 +195,6 @@
             <div class="history-person"><time data-date></time><span class="muted meta" data-actor></span></div>
         </li>
     </template>
+    <div id="print-output" hidden></div>
 </body>
 </html>

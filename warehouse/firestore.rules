@@ -11,6 +11,14 @@ service cloud.firestore {
                 && get(/databases/$(database)/documents/members/$(request.auth.token.email.lower())).data.active == true;
         }
 
+        function recordedByActor(data) {
+            return data.actor == request.auth.token.email && data.createdAt == request.time;
+        }
+
+        function itemDetails(data) {
+            return { 'name': data.name, 'unit': data.unit, 'minimum': data.minimum, 'shelf': data.get('shelf', '') };
+        }
+
         match /members/{email} {
             allow get: if verifiedGoogleUser() && email == request.auth.token.email.lower();
         }
@@ -20,7 +28,8 @@ service cloud.firestore {
                 let name = data.name;
                 let minimum = data.minimum;
                 return (name is string && name.size() > 0 && name.size() <= 100)
-                    && (minimum is int && minimum >= 0 && minimum <= 999999999999);
+                    && (minimum is int && minimum >= 0 && minimum <= 999999999999)
+                    && (data.shelf is string && data.shelf.size() <= 40);
             }
 
             function newMovement(id) {
@@ -37,17 +46,59 @@ service cloud.firestore {
                     && id.matches('[0-9a-f-]{36}') && newMovement(id);
             }
 
+            function newEdit(id) {
+                let entry = /databases/$(database)/documents/productEdits/$(id);
+                return id.matches('[0-9a-f-]{36}') && !exists(entry) && getAfter(entry).data.sku == sku;
+            }
+
             allow read: if teamMember();
             allow create: if teamMember()
-                && request.resource.data.keys().hasOnly(['name', 'minimum', 'stock', 'lastMovement', 'unit'])
+                && request.resource.data.keys().hasOnly(['name', 'minimum', 'stock', 'lastMovement', 'unit', 'shelf', 'lastEdit'])
                 && sku.matches('[A-Z0-9][A-Z0-9_-]{0,31}')
                 && validDetails(request.resource.data)
                 && (request.resource.data.unit is string && request.resource.data.unit.size() > 0
                     && request.resource.data.unit.size() <= 16)
-                && (request.resource.data.stock == 0 && request.resource.data.lastMovement == '');
+                && (request.resource.data.stock == 0 && request.resource.data.lastMovement == '')
+                && newEdit(request.resource.data.lastEdit);
             allow update: if teamMember() && stockUpdate(request.resource.data);
             allow update: if teamMember() && validDetails(request.resource.data)
-                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'minimum']);
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'minimum', 'shelf', 'lastEdit'])
+                && newEdit(request.resource.data.lastEdit);
+        }
+
+        match /productEdits/{id} {
+            function matchesBefore(product, before) {
+                return (!exists(product) && before == null)
+                    || (exists(product) && get(product).data.get('lastEdit', '') != id
+                        && before == itemDetails(get(product).data));
+            }
+
+            function changesProduct(data) {
+                let product = /databases/$(database)/documents/products/$(data.sku);
+                let after = getAfter(product).data;
+                return after.lastEdit == id && data.after == itemDetails(after) && data.after != data.before
+                    && matchesBefore(product, data.before);
+            }
+
+            allow get: if teamMember();
+            allow list: if teamMember() && request.query.limit <= 500;
+            allow create: if teamMember() && recordedByActor(request.resource.data)
+                && request.resource.data.keys().hasOnly(['sku', 'actor', 'createdAt', 'before', 'after'])
+                && changesProduct(request.resource.data);
+        }
+
+        match /photoRefs/{id} {
+            function validPhoto(data) {
+                let product = /databases/$(database)/documents/products/$(data.sku);
+                return data.keys().hasOnly(['sku', 'actor', 'createdAt', 'model', 'signature', 'thumbnail'])
+                    && exists(product) && data.model == 'mobilenet-v2-075-v1'
+                    && data.signature is bytes && data.signature.size() == 1280
+                    && data.thumbnail is bytes && data.thumbnail.size() > 0 && data.thumbnail.size() <= 65536;
+            }
+
+            allow get: if teamMember();
+            allow list: if teamMember() && request.query.limit <= 500;
+            allow create: if teamMember() && recordedByActor(request.resource.data) && validPhoto(request.resource.data);
         }
 
         match /movements/{id} {
@@ -55,7 +106,7 @@ service cloud.firestore {
                 return data.keys().hasOnly(['sku', 'name', 'unit', 'amount', 'direction', 'note', 'stockAfter', 'actor', 'createdAt'])
                     && (data.amount is int && data.amount > 0 && data.direction in ['in', 'out'])
                     && (data.note is string && data.note.size() <= 240)
-                    && (data.actor == request.auth.token.email && data.createdAt == request.time);
+                    && recordedByActor(data);
             }
 
             function stockChanged(data) {

@@ -1,5 +1,7 @@
 import { firebaseConfig } from './firebase-config.js';
 import { formatQuantity, needsStock, parseQuantity } from './stock.js';
+import { setupPhotos } from './photo-ui.js';
+import { compareMovements, defaultPeriods, makeTable, printDocument, printLabels, reportPeriod } from './reports.js';
 
 const byId = id => document.getElementById(id);
 const workspace = byId('workspace');
@@ -7,6 +9,8 @@ const itemForm = byId('item-form');
 const moveForm = byId('move-form');
 const itemDialog = byId('item-dialog');
 const moveDialog = byId('move-dialog');
+const reportForm = byId('report-form');
+const labelSelection = new Set();
 const messages = {
     'permission-denied': 'Доступ к складу закрыт. Обратитесь к администратору.',
     unavailable: 'Нет связи со складом. Проверьте интернет и повторите.',
@@ -28,6 +32,8 @@ let session = 0;
 let products = new Map();
 let itemsLoaded = false;
 let editingSku;
+let editRevision;
+let editId;
 let move;
 let stopWatchingMember;
 let stopWatchingItems;
@@ -35,6 +41,9 @@ let stopWatchingHistory;
 let cursors = [null];
 let nextCursor;
 let view = 'items';
+let reportGeneration = 0;
+const photos = setupPhotos({ byId, getStore: () => store, getProducts: () => products, openMovement, showMessage, errorText });
+const reportColumns = ['Товар', 'Приход 1', 'Приход 2', 'Разница', 'Расход 1', 'Расход 2', 'Остаток сейчас'];
 
 function showMessage(id, message) {
     const element = byId(id);
@@ -62,16 +71,21 @@ function renderItems() {
     const search = byId('item-search').value.trim().toLocaleLowerCase();
     const lowOnly = byId('low-only').checked;
     const visible = all.filter(item => (!lowOnly || needsStock(item))
-        && (item.name.toLocaleLowerCase().includes(search) || item.id.toLowerCase().includes(search)));
+        && [item.name, item.id, item.shelf || ''].some(value => value.toLocaleLowerCase().includes(search)));
     byId('item-count').textContent = itemsLoaded ? all.length : '—';
     byId('stock-count').textContent = itemsLoaded ? all.filter(item => item.stock > 0).length : '—';
     byId('low-count').textContent = itemsLoaded ? all.filter(needsStock).length : '—';
+    byId('print-stock').disabled = all.length === 0;
 
     const rows = visible.map(item => {
         const row = byId('item-template').content.firstElementChild.cloneNode(true);
         row.dataset.sku = item.id;
+        const label = row.querySelector('[data-label-select]');
+        label.checked = labelSelection.has(item.id);
+        label.setAttribute('aria-label', `Печатать наклейку для ${item.name}`);
         fill(row, 'name', item.name);
         fill(row, 'sku', item.id);
+        fill(row, 'shelf', item.shelf || '').hidden = !item.shelf;
         fill(row, 'minimum', item.minimum ? `Мин. ${readableStock(item.minimum, item.unit)}` : '');
         fill(row, 'stock', readableStock(item.stock, item.unit)).classList.toggle('stock-low', needsStock(item));
         row.querySelector('[data-action="out"]').disabled = item.stock === 0;
@@ -85,19 +99,44 @@ function renderItems() {
     let empty = 'Загружаем товары…';
     if (itemsLoaded) empty = all.length ? 'Товары не найдены.' : 'Список пуст. Добавьте первый товар.';
     showMessage('items-empty', rows.length ? '' : empty);
+    updatePrintButton();
+}
+
+function updatePrintButton() {
+    const button = byId('print-labels');
+    button.disabled = labelSelection.size === 0;
+    button.textContent = labelSelection.size ? `Наклейки (${labelSelection.size})` : 'Наклейки';
+}
+
+function describeEdit({ before, after }) {
+    if (!before) return [after.shelf, after.unit].filter(Boolean).join(' · ');
+    const changed = [];
+    if (before.name !== after.name) changed.push(`${before.name} → ${after.name}`);
+    if (before.shelf !== after.shelf) changed.push(`Ячейка ${before.shelf || '—'} → ${after.shelf || '—'}`);
+    if (before.minimum !== after.minimum) {
+        changed.push(`Минимум ${formatQuantity(before.minimum)} → ${readableStock(after.minimum, after.unit)}`);
+    }
+    return changed.join('\n');
 }
 
 function renderHistory(entries, cursor) {
     nextCursor = cursor;
     const rows = entries.map(entry => {
         const row = byId('history-template').content.firstElementChild.cloneNode(true);
-        const incoming = entry.direction === 'in';
-        fill(row, 'name', entry.name);
-        fill(row, 'kind', `${incoming ? 'Приход' : 'Расход'} · ${entry.sku}`);
-        fill(row, 'note', entry.note).hidden = !entry.note;
-        fill(row, 'amount', `${incoming ? '+' : '−'}${readableStock(entry.amount, entry.unit)}`)
-            .classList.add(incoming ? 'change-in' : 'change-out');
-        fill(row, 'balance', `Остаток ${readableStock(entry.stockAfter, entry.unit)}`);
+        if (entry.direction) {
+            const incoming = entry.direction === 'in';
+            fill(row, 'name', entry.name);
+            fill(row, 'kind', `${incoming ? 'Приход' : 'Расход'} · ${entry.sku}`);
+            fill(row, 'note', entry.note).hidden = !entry.note;
+            fill(row, 'amount', `${incoming ? '+' : '−'}${readableStock(entry.amount, entry.unit)}`)
+                .classList.add(incoming ? 'change-in' : 'change-out');
+            fill(row, 'balance', `Остаток ${readableStock(entry.stockAfter, entry.unit)}`);
+        } else {
+            fill(row, 'name', entry.after?.name || products.get(entry.sku)?.name || entry.sku);
+            fill(row, 'kind', entry.sku);
+            fill(row, 'amount', entry.after ? (entry.before ? 'Карточка изменена' : 'Товар добавлен') : 'Фото добавлено');
+            if (entry.after) fill(row, 'note', describeEdit(entry));
+        }
         const date = entry.createdAt.toDate();
         fill(row, 'date', dateFormat.format(date)).dateTime = date.toISOString();
         fill(row, 'actor', entry.actor);
@@ -115,7 +154,7 @@ function watchHistory() {
     byId('history-rows').replaceChildren();
     byId('history-pages').hidden = true;
     showMessage('history-empty', 'Загружаем журнал…');
-    stopWatchingHistory = store.watchHistory(pageSize, cursors.at(-1), renderHistory,
+    stopWatchingHistory = store.watchHistory(byId('history-kind').value, pageSize, cursors.at(-1), renderHistory,
         error => showMessage('history-empty', errorText(error)));
 }
 
@@ -127,6 +166,9 @@ function stopWatchingStock() {
     for (const dialog of [itemDialog, moveDialog]) dialog.close();
     products.clear();
     itemsLoaded = false;
+    photos.reset();
+    labelSelection.clear();
+    invalidateReport();
     byId('item-rows').replaceChildren();
     byId('history-rows').replaceChildren();
 }
@@ -146,13 +188,15 @@ function openWorkspace() {
     byId('add-item').disabled = true;
     showMessage('workspace-error', '');
     showMessage('workspace-status', '');
-    switchView('items');
+    for (const [name, value] of Object.entries(defaultPeriods())) reportForm.elements[name].value = value;
+    switchView(matchMedia('(max-width: 640px)').matches ? 'scan' : 'items');
     renderItems();
     stopWatchingItems = store.watchItems(items => {
         products = new Map(items.map(item => [item.id, item]));
         itemsLoaded = true;
         byId('add-item').disabled = false;
         renderItems();
+        if (view === 'scan') photos.renderSearch();
         const selected = moveDialog.open && products.get(move?.sku);
         if (selected) byId('move-stock').textContent = `Остаток ${readableStock(selected.stock, selected.unit)}`;
     }, error => setGate(errorText(error)));
@@ -172,6 +216,8 @@ function switchView(next) {
         stopWatchingHistory?.();
         stopWatchingHistory = undefined;
     }
+    if (next === 'scan') photos.renderSearch();
+    if (next === 'report') byId('print-stock').disabled = products.size === 0;
 }
 
 function handleUser(user) {
@@ -196,14 +242,18 @@ function handleUser(user) {
 
 function openItem(item) {
     editingSku = item?.id;
+    editRevision = item?.lastEdit || '';
+    editId = crypto.randomUUID();
     itemForm.reset();
     itemForm.elements.name.value = item?.name || '';
     itemForm.elements.sku.value = item?.id || '';
     itemForm.elements.unit.value = item?.unit || '';
+    itemForm.elements.shelf.value = item?.shelf || '';
     itemForm.elements.minimum.value = item ? String(item.minimum / 1000).replace('.', ',') : '';
     itemForm.elements.sku.readOnly = Boolean(item);
     itemForm.elements.unit.readOnly = Boolean(item);
     byId('item-title').textContent = item ? 'Редактировать товар' : 'Новый товар';
+    byId('manage-item-photos').hidden = !item;
     showMessage('item-error', '');
     itemDialog.showModal();
 }
@@ -218,6 +268,39 @@ function openMovement(item, direction) {
     byId('move-stock').textContent = `Остаток ${readableStock(item.stock, item.unit)}`;
     showMessage('move-error', '');
     moveDialog.showModal();
+}
+
+function invalidateReport() {
+    reportGeneration += 1;
+    byId('report-output').replaceChildren();
+    byId('print-report').disabled = true;
+    showMessage('report-status', '');
+}
+
+async function loadReport() {
+    invalidateReport();
+    const generation = reportGeneration;
+    const fields = reportForm.elements;
+    try {
+        const first = reportPeriod(fields.from1.value, fields.to1.value);
+        const second = reportPeriod(fields.from2.value, fields.to2.value);
+        showMessage('report-status', 'Собираем сводку…');
+        const entries = await Promise.all([store.reportMovements(first), store.reportMovements(second)]);
+        if (generation !== reportGeneration) return;
+        const rows = compareMovements(entries[0], entries[1], products);
+        if (!rows.length) {
+            showMessage('report-status', 'За выбранные периоды операций нет.');
+            return;
+        }
+        const report = document.createElement('div');
+        report.className = 'report-scroll';
+        report.append(makeTable(reportColumns, rows, `Период 1 · ${first.label}    |    Период 2 · ${second.label}`));
+        byId('report-output').replaceChildren(report);
+        byId('print-report').disabled = false;
+        showMessage('report-status', '');
+    } catch (error) {
+        if (generation === reportGeneration) showMessage('report-status', errorText(error));
+    }
 }
 
 async function submitForm(form, errorId, save, confirmation) {
@@ -245,6 +328,34 @@ async function submitForm(form, errorId, save, confirmation) {
 
 byId('item-search').addEventListener('input', renderItems);
 byId('low-only').addEventListener('change', renderItems);
+byId('item-rows').addEventListener('change', event => {
+    if (!event.target.matches('[data-label-select]')) return;
+    const sku = event.target.closest('[data-sku]').dataset.sku;
+    if (event.target.checked) labelSelection.add(sku);
+    else labelSelection.delete(sku);
+    updatePrintButton();
+});
+byId('print-labels').addEventListener('click', () => {
+    const selected = [...labelSelection].map(sku => products.get(sku)).filter(Boolean);
+    if (selected.length) printLabels(selected);
+});
+byId('print-stock').addEventListener('click', () => {
+    const all = [...products.values()].sort((a, b) => collator.compare(a.name, b.name));
+    if (!all.length) return;
+    const rows = all.map(item => [item.name, item.id, item.shelf || '—',
+        readableStock(item.stock, item.unit), readableStock(item.minimum, item.unit)]);
+    const stamp = dateFormat.format(new Date());
+    printDocument('Остатки склада', makeTable(['Товар', 'Артикул', 'Ячейка', 'Остаток', 'Минимум'], rows, stamp));
+});
+byId('print-report').addEventListener('click', () => {
+    const table = byId('report-output').querySelector('table');
+    if (table) printDocument('Сводка движения товаров', table.cloneNode(true));
+});
+reportForm.addEventListener('submit', event => {
+    event.preventDefault();
+    loadReport();
+});
+reportForm.addEventListener('input', invalidateReport);
 for (const tab of document.querySelectorAll('[data-view]')) {
     tab.addEventListener('click', () => {
         if (view !== tab.dataset.view) switchView(tab.dataset.view);
@@ -259,7 +370,12 @@ byId('history-next').addEventListener('click', () => {
     cursors.push(nextCursor);
     watchHistory();
 });
+byId('history-kind').addEventListener('change', () => { cursors = [null]; watchHistory(); });
 byId('add-item').addEventListener('click', () => openItem());
+byId('manage-item-photos').addEventListener('click', () => {
+    const item = products.get(editingSku);
+    if (item) photos.openPhotos(item);
+});
 byId('item-rows').addEventListener('click', event => {
     const button = event.target.closest('button[data-action]');
     if (!button) return;
@@ -283,7 +399,8 @@ itemForm.addEventListener('submit', event => {
         const unit = fields.unit.value.trim();
         if (!name || !unit) throw new Error('Введите название и единицу измерения.');
         const minimum = parseQuantity(fields.minimum.value.trim() || '0', { allowZero: true });
-        return store.saveItem({ sku, name, unit, minimum }, Boolean(editingSku));
+        const shelf = fields.shelf.value.trim();
+        return store.saveItem({ id: editId, sku, name, unit, minimum, shelf }, Boolean(editingSku), editRevision);
     }, editingSku ? 'Изменения сохранены.' : 'Товар добавлен.');
 });
 moveForm.addEventListener('submit', event => {
