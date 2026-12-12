@@ -6,8 +6,8 @@
     <meta name="theme-color" content="#2f3527">
     <title>Склад · five.surf</title>
     <link rel="icon" href="../icon-512.png">
-    <link rel="stylesheet" href="./warehouse.css">
-    <script type="module" src="./warehouse.js"></script>
+    <link rel="stylesheet" href="./warehouse.css?v=2">
+    <script type="module" src="./warehouse.js?v=2"></script>
 </head>
 <body>
     <header class="topbar">
@@ -76,17 +76,10 @@
                         Сфотографировать товар
                     </button>
                     <input id="scan-camera-file" type="file" accept="image/*" capture="environment" hidden>
-                    <input id="scan-upload-file" type="file" accept="image/*" hidden>
-                    <button class="button button-subtle" id="upload-photo" type="button">Выбрать фото</button>
-                </div>
-                <div class="scan-options">
-                    <label class="search"><input id="scan-search" type="search" placeholder="Или найдите товар вручную" aria-label="Поиск товара вручную"></label>
-                    <label class="scan-direction">Операция
-                        <select id="scan-direction"><option value="in">Приход</option><option value="out">Расход</option></select>
-                    </label>
                 </div>
                 <p class="empty" id="scan-status" role="status" hidden></p>
                 <ul class="rows" id="scan-results" aria-label="Подходящие товары"></ul>
+                <button class="button button-primary scan-add" id="scan-add-item" type="button" hidden>Добавить товар</button>
             </section>
 
             <section class="panel" id="history" aria-label="Журнал операций" hidden>
@@ -167,6 +160,12 @@
             </div>
             <p class="move-item" id="move-item"></p>
             <p class="muted" id="move-stock"></p>
+            <label id="move-direction-field" hidden>Операция
+                <select id="move-direction" name="direction">
+                    <option value="in">Приход</option>
+                    <option value="out">Расход</option>
+                </select>
+            </label>
             <label>Количество<input name="amount" inputmode="decimal" maxlength="14" required autofocus></label>
             <label>Комментарий <span class="muted">(по желанию)</span><textarea name="note" rows="2" maxlength="240"></textarea></label>
             <p class="form-error" id="move-error" role="alert" hidden></p>

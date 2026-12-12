@@ -6,7 +6,7 @@ const pending = new Map();
 
 function getWorker() {
     if (worker) return worker;
-    worker = new Worker(new URL('./photo-worker.js', import.meta.url));
+    worker = new Worker(new URL('./photo-worker.js?v=2', import.meta.url));
     worker.onmessage = ({ data: { id, signature, error } }) => {
         const request = pending.get(id);
         if (!request) return;

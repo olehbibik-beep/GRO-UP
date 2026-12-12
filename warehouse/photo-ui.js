@@ -1,15 +1,16 @@
-import { bestPhotoMatches, preparePhoto } from './photo-match.js';
+import { bestPhotoMatches, preparePhoto } from './photo-match.js?v=2';
 import { formatQuantity } from './stock.js';
 
-export function setupPhotos({ byId, getStore, getProducts, openMovement, showMessage, errorText }) {
+export function setupPhotos({ byId, getStore, getProducts, openMovement, openNewItem, showMessage, errorText }) {
     const scanList = byId('scan-results');
     const photosList = byId('item-photos');
     const photosDialog = byId('photos-dialog');
     const scanUrls = [];
     const referenceUrls = [];
-    const searchField = byId('scan-search');
+    const scanAdd = byId('scan-add-item');
     const addReference = byId('add-reference');
     let matches = [];
+    let capturedPhoto;
     let scanGeneration = 0;
     let referenceGeneration = 0;
     let referenceSku;
@@ -32,13 +33,7 @@ export function setupPhotos({ byId, getStore, getProducts, openMovement, showMes
     function renderSearch() {
         clearImages(scanUrls);
         const products = getProducts();
-        const term = searchField.value.trim().toLocaleLowerCase();
-        const hits = term
-            ? [...products.values()].filter(item => [item.name, item.id, item.shelf || '']
-                .some(value => value.toLocaleLowerCase().includes(term))).slice(0, 20).map(item => ({ sku: item.id }))
-            : matches;
-        const direction = byId('scan-direction').value;
-        const rows = hits.flatMap(hit => {
+        const rows = matches.flatMap(hit => {
             const item = products.get(hit.sku);
             if (!item) return [];
             const row = document.createElement('li');
@@ -46,7 +41,6 @@ export function setupPhotos({ byId, getStore, getProducts, openMovement, showMes
             button.type = 'button';
             button.className = 'button scan-result';
             button.dataset.sku = item.id;
-            button.disabled = direction === 'out' && item.stock === 0;
             const text = document.createElement('div');
             const name = document.createElement('strong');
             const details = document.createElement('span');
@@ -60,31 +54,41 @@ export function setupPhotos({ byId, getStore, getProducts, openMovement, showMes
             return [row];
         });
         scanList.replaceChildren(...rows);
-        showMessage('scan-status', term ? (rows.length ? '' : 'Товары не найдены.') : scanMessage);
+        showMessage('scan-status', scanMessage);
+        scanAdd.hidden = !capturedPhoto;
+        scanAdd.classList.toggle('button-primary', rows.length === 0);
+        scanAdd.classList.toggle('button-subtle', rows.length > 0);
+        scanAdd.textContent = rows.length ? 'Моего товара нет в списке' : 'Добавить товар';
     }
 
     async function scanPhoto(file) {
         const generation = ++scanGeneration;
-        searchField.value = '';
+        showMessage('workspace-status', '');
+        capturedPhoto = undefined;
         matches = [];
         scanMessage = 'Ищем похожие товары…';
         renderSearch();
         try {
-            const references = await getStore().getPhotos();
+            const [references, photo] = await Promise.all([
+                getStore().getPhotos(), preparePhoto(file, { keepThumbnail: true })
+            ]);
             if (generation !== scanGeneration) return;
-            if (!references.length) {
-                scanMessage = 'В базе ещё нет эталонных фото. Добавьте фото в карточке товара.';
-                return;
-            }
-            const { signature } = await preparePhoto(file);
-            if (generation !== scanGeneration) return;
-            matches = bestPhotoMatches(signature, references, getProducts());
-            scanMessage = matches.length ? 'Проверьте товар перед операцией.' : 'Совпадений нет. Попробуйте другой ракурс или поиск по артикулу.';
+            capturedPhoto = photo;
+            matches = bestPhotoMatches(photo.signature, references, getProducts());
+            scanMessage = matches.length ? 'Выберите товар.' : 'Совпадений нет.';
         } catch (error) {
             if (generation === scanGeneration) scanMessage = errorText(error);
         } finally {
             if (generation === scanGeneration) renderSearch();
         }
+    }
+
+    function clearScan() {
+        scanGeneration += 1;
+        matches = [];
+        capturedPhoto = undefined;
+        scanMessage = '';
+        renderSearch();
     }
 
     function closePhotos() {
@@ -158,14 +162,14 @@ export function setupPhotos({ byId, getStore, getProducts, openMovement, showMes
     }
 
     linkFile('take-photo', 'scan-camera-file', scanPhoto);
-    linkFile('upload-photo', 'scan-upload-file', scanPhoto);
     linkFile('add-reference', 'reference-file', addPhoto);
-    searchField.addEventListener('input', renderSearch);
-    byId('scan-direction').addEventListener('change', renderSearch);
+    scanAdd.addEventListener('click', () => {
+        if (capturedPhoto) openNewItem(capturedPhoto);
+    });
     scanList.addEventListener('click', event => {
         const id = event.target.closest('button')?.dataset.sku;
         const item = getProducts().get(id);
-        if (item) openMovement(item, byId('scan-direction').value);
+        if (item) openMovement(item);
     });
     photosDialog.querySelector('[data-close]').addEventListener('click', closePhotos);
     photosDialog.addEventListener('cancel', event => {
@@ -174,13 +178,9 @@ export function setupPhotos({ byId, getStore, getProducts, openMovement, showMes
     });
 
     return {
-        openPhotos, renderSearch,
+        openPhotos, renderSearch, clearScan,
         reset() {
-            scanGeneration += 1;
-            matches = [];
-            scanMessage = '';
-            searchField.value = '';
-            renderSearch();
+            clearScan();
             closePhotos();
         }
     };

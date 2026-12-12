@@ -1,6 +1,6 @@
 import { firebaseConfig } from './firebase-config.js';
 import { formatQuantity, needsStock, parseQuantity } from './stock.js';
-import { setupPhotos } from './photo-ui.js';
+import { setupPhotos } from './photo-ui.js?v=2';
 import { compareMovements, defaultPeriods, makeTable, printDocument, printLabels, reportPeriod } from './reports.js';
 
 const byId = id => document.getElementById(id);
@@ -11,6 +11,7 @@ const itemDialog = byId('item-dialog');
 const moveDialog = byId('move-dialog');
 const reportForm = byId('report-form');
 const labelSelection = new Set();
+const phoneLayout = matchMedia('(max-width: 640px), (max-width: 900px) and (hover: none) and (pointer: coarse)');
 const messages = {
     'permission-denied': 'Доступ к складу закрыт. Обратитесь к администратору.',
     unavailable: 'Нет связи со складом. Проверьте интернет и повторите.',
@@ -34,6 +35,7 @@ let itemsLoaded = false;
 let editingSku;
 let editRevision;
 let editId;
+let itemReferencePhoto;
 let move;
 let stopWatchingMember;
 let stopWatchingItems;
@@ -42,7 +44,10 @@ let cursors = [null];
 let nextCursor;
 let view = 'items';
 let reportGeneration = 0;
-const photos = setupPhotos({ byId, getStore: () => store, getProducts: () => products, openMovement, showMessage, errorText });
+const photos = setupPhotos({
+    byId, getStore: () => store, getProducts: () => products, openMovement,
+    openNewItem: photo => openItem(undefined, photo), showMessage, errorText
+});
 const reportColumns = ['Товар', 'Приход 1', 'Приход 2', 'Разница', 'Расход 1', 'Расход 2', 'Остаток сейчас'];
 
 function showMessage(id, message) {
@@ -164,6 +169,7 @@ function stopWatchingStock() {
     stopWatchingItems = undefined;
     stopWatchingHistory = undefined;
     for (const dialog of [itemDialog, moveDialog]) dialog.close();
+    itemReferencePhoto = undefined;
     products.clear();
     itemsLoaded = false;
     photos.reset();
@@ -186,21 +192,32 @@ function openWorkspace() {
     byId('gate').hidden = true;
     workspace.hidden = false;
     byId('add-item').disabled = true;
+    byId('take-photo').disabled = true;
     showMessage('workspace-error', '');
     showMessage('workspace-status', '');
     for (const [name, value] of Object.entries(defaultPeriods())) reportForm.elements[name].value = value;
-    switchView(matchMedia('(max-width: 640px)').matches ? 'scan' : 'items');
+    applyLayout();
     renderItems();
     stopWatchingItems = store.watchItems(items => {
         products = new Map(items.map(item => [item.id, item]));
         itemsLoaded = true;
         byId('add-item').disabled = false;
+        byId('take-photo').disabled = false;
         renderItems();
         if (view === 'scan') photos.renderSearch();
         const selected = moveDialog.open && products.get(move?.sku);
-        if (selected) byId('move-stock').textContent = `Остаток ${readableStock(selected.stock, selected.unit)}`;
+        if (selected) updateMovementStock(selected);
     }, error => setGate(errorText(error)));
 }
+
+function applyLayout() {
+    workspace.classList.toggle('phone-intake', phoneLayout.matches);
+    switchView(phoneLayout.matches ? 'scan' : 'items');
+}
+
+phoneLayout.addEventListener('change', () => {
+    if (!workspace.hidden) applyLayout();
+});
 
 function switchView(next) {
     view = next;
@@ -240,10 +257,11 @@ function handleUser(user) {
     });
 }
 
-function openItem(item) {
+function openItem(item, photo) {
     editingSku = item?.id;
     editRevision = item?.lastEdit || '';
     editId = crypto.randomUUID();
+    itemReferencePhoto = photo;
     itemForm.reset();
     itemForm.elements.name.value = item?.name || '';
     itemForm.elements.sku.value = item?.id || '';
@@ -253,21 +271,34 @@ function openItem(item) {
     itemForm.elements.sku.readOnly = Boolean(item);
     itemForm.elements.unit.readOnly = Boolean(item);
     byId('item-title').textContent = item ? 'Редактировать товар' : 'Новый товар';
+    itemForm.querySelector('[type="submit"]').textContent = photo ? 'Сохранить товар и фото' : 'Сохранить товар';
     byId('manage-item-photos').hidden = !item;
     showMessage('item-error', '');
     itemDialog.showModal();
 }
 
 function openMovement(item, direction) {
-    move = { sku: item.id, direction, id: crypto.randomUUID() };
-    const incoming = direction === 'in';
+    move = { sku: item.id, direction: direction || 'in', id: crypto.randomUUID() };
     moveForm.reset();
-    byId('move-title').textContent = incoming ? 'Приход' : 'Расход';
-    byId('move-submit').textContent = incoming ? 'Записать приход' : 'Записать расход';
+    byId('move-direction-field').hidden = Boolean(direction);
+    byId('move-direction').value = move.direction;
+    byId('move-direction').autofocus = !direction;
+    moveForm.elements.amount.autofocus = Boolean(direction);
+    byId('move-title').textContent = !direction ? 'Движение товара' : direction === 'in' ? 'Приход' : 'Расход';
+    updateMovementSubmit();
     byId('move-item').textContent = `${item.name} · ${item.id}`;
-    byId('move-stock').textContent = `Остаток ${readableStock(item.stock, item.unit)}`;
+    updateMovementStock(item);
     showMessage('move-error', '');
     moveDialog.showModal();
+}
+
+function updateMovementSubmit() {
+    byId('move-submit').textContent = move.direction === 'in' ? 'Записать приход' : 'Записать расход';
+}
+
+function updateMovementStock(item) {
+    byId('move-stock').textContent = `Остаток ${readableStock(item.stock, item.unit)}`;
+    byId('move-direction').options[1].disabled = item.stock === 0;
 }
 
 function invalidateReport() {
@@ -303,7 +334,7 @@ async function loadReport() {
     }
 }
 
-async function submitForm(form, errorId, save, confirmation) {
+async function submitForm(form, errorId, save, confirmation, afterSave) {
     const dialog = form.closest('dialog');
     if (form.inert || workspace.hidden) return;
     form.inert = true;
@@ -312,10 +343,11 @@ async function submitForm(form, errorId, save, confirmation) {
     showMessage(errorId, '');
     const startSession = session;
     try {
-        await save();
+        const result = await save();
         if (startSession === session && !workspace.hidden) {
             showMessage('workspace-status', confirmation);
             dialog.close();
+            afterSave?.(result);
         }
     } catch (error) {
         if (startSession === session && dialog.open) showMessage(errorId, errorText(error));
@@ -390,9 +422,13 @@ for (const dialog of [itemDialog, moveDialog]) {
         if (dialog.querySelector('form').inert) event.preventDefault();
     });
 }
+itemDialog.addEventListener('close', () => {
+    if (!itemDialog.open) itemReferencePhoto = undefined;
+});
 itemForm.addEventListener('submit', event => {
     event.preventDefault();
-    submitForm(itemForm, 'item-error', () => {
+    const reference = itemReferencePhoto;
+    submitForm(itemForm, 'item-error', async () => {
         const fields = itemForm.elements;
         const name = fields.name.value.trim();
         const sku = fields.sku.value.trim().toUpperCase();
@@ -400,15 +436,24 @@ itemForm.addEventListener('submit', event => {
         if (!name || !unit) throw new Error('Введите название и единицу измерения.');
         const minimum = parseQuantity(fields.minimum.value.trim() || '0', { allowZero: true });
         const shelf = fields.shelf.value.trim();
-        return store.saveItem({ id: editId, sku, name, unit, minimum, shelf }, Boolean(editingSku), editRevision);
-    }, editingSku ? 'Изменения сохранены.' : 'Товар добавлен.');
+        await store.saveItem({ id: editId, sku, name, unit, minimum, shelf }, Boolean(editingSku), editRevision, reference);
+        return { id: sku, name, unit, stock: 0 };
+    }, editingSku ? 'Изменения сохранены.' : 'Товар добавлен.', reference ? item => {
+        photos.clearScan();
+        openMovement(item);
+    } : undefined);
+});
+byId('move-direction').addEventListener('change', event => {
+    move.direction = event.target.value;
+    updateMovementSubmit();
 });
 moveForm.addEventListener('submit', event => {
     event.preventDefault();
+    const fromPhoto = !byId('move-direction-field').hidden;
     submitForm(moveForm, 'move-error', () => {
         const amount = parseQuantity(moveForm.elements.amount.value);
         return store.move({ ...move, amount, note: moveForm.elements.note.value.trim() });
-    }, move.direction === 'in' ? 'Приход записан.' : 'Расход записан.');
+    }, move.direction === 'in' ? 'Приход записан.' : 'Расход записан.', fromPhoto ? photos.clearScan : undefined);
 });
 
 byId('sign-in').addEventListener('click', async event => {
@@ -438,7 +483,7 @@ byId('sign-out').addEventListener('click', async event => {
 
 if (firebaseConfig) {
     try {
-        const { connectWarehouse } = await import('./firebase-store.js');
+        const { connectWarehouse } = await import('./firebase-store.js?v=2');
         store = await connectWarehouse(firebaseConfig);
         store.watchUser(handleUser);
     } catch {

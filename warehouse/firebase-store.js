@@ -62,6 +62,14 @@ export async function connectWarehouse(config) {
         }));
     }
 
+    function photoData({ model, signature, thumbnail }, sku, actor) {
+        return {
+            sku, model, actor, createdAt: serverTimestamp(),
+            signature: Bytes.fromUint8Array(signature),
+            thumbnail: Bytes.fromUint8Array(thumbnail)
+        };
+    }
+
     return {
         signIn: () => signInWithPopup(auth, provider),
         signOut: () => signOut(auth),
@@ -117,20 +125,16 @@ export async function connectWarehouse(config) {
                     if (photo.data().actor === actor && photo.data().sku === sku) return;
                     throw new Error('Откройте форму добавления фото ещё раз.');
                 }
-                transaction.set(reference, {
-                    sku, model, actor, createdAt: serverTimestamp(),
-                    signature: Bytes.fromUint8Array(signature),
-                    thumbnail: Bytes.fromUint8Array(thumbnail)
-                });
+                transaction.set(reference, photoData({ model, signature, thumbnail }, sku, actor));
             });
             photoCache = undefined;
         },
-        saveItem({ id, sku, name, unit, minimum, shelf }, editing, revision) {
+        async saveItem({ id, sku, name, unit, minimum, shelf }, editing, revision, referencePhoto) {
             const actor = currentActor();
             const itemRef = doc(items, sku);
             const editRef = doc(edits, id);
             const after = { name, unit, minimum, shelf };
-            return runTransaction(db, async transaction => {
+            await runTransaction(db, async transaction => {
                 const saved = await transaction.get(editRef);
                 if (saved.exists()) {
                     const edit = saved.data();
@@ -149,9 +153,11 @@ export async function connectWarehouse(config) {
                 } else {
                     if (item.exists()) throw new Error('Товар с таким артикулом уже есть.');
                     transaction.set(itemRef, { ...after, stock: 0, lastMovement: '', lastEdit: id });
+                    if (referencePhoto) transaction.set(doc(photos, id), photoData(referencePhoto, sku, actor));
                 }
                 transaction.set(editRef, { sku, actor, createdAt: serverTimestamp(), before, after });
             });
+            if (referencePhoto) photoCache = undefined;
         },
         move({ sku, id, direction, amount, note }) {
             const itemRef = doc(items, sku);

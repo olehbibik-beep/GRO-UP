@@ -20,7 +20,7 @@ self.onmessage = async ({ data: { id, image } }) => {
         self.postMessage({ id, signature: signature.buffer }, [signature.buffer]);
     } catch (error) {
         if (!activation) modelPromise = undefined;
-        self.postMessage({ id, error: 'Не удалось обработать фото. Проверьте интернет или найдите товар вручную.' });
+        self.postMessage({ id, error: 'Не удалось обработать фото. Проверьте интернет и сделайте новый снимок.' });
     } finally {
         activation?.dispose();
     }

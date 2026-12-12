@@ -114,11 +114,14 @@ form textarea { resize: vertical; }
 #move-stock { margin-top: -8px; overflow-wrap: anywhere; }
 
 .scan-panel { max-width: 720px; margin-inline: auto; }
-.scan-start, .scan-options { display: grid; gap: 8px; margin-bottom: 12px; }
+.scan-start { display: grid; margin-bottom: 12px; }
 .scan-camera { display: grid; align-content: center; justify-items: center; gap: 12px; min-height: 135px; background: var(--mint); color: var(--mint-dark); font-size: 1.08rem; }
 .scan-camera svg { width: 34px; height: 34px; }
-.scan-options { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-.scan-direction { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: .86rem; }
+.phone-intake .tabs { display: none; }
+.phone-intake .page-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.phone-intake .scan-camera { min-height: clamp(135px, 30dvh, 240px); }
+.scan-add, #move-direction { width: 100%; }
+#move-direction { display: block; margin-top: 4px; }
 .scan-result { display: flex; align-items: center; width: 100%; text-align: left; gap: 11px; margin-bottom: 4px; background: var(--surface); overflow-wrap: anywhere; }
 .scan-result strong, .scan-result span { display: block; }
 .scan-result img, .photo-grid img { width: 56px; height: 56px; object-fit: cover; background: var(--quiet); border-radius: var(--radius); }
@@ -145,8 +148,6 @@ form textarea { resize: vertical; }
     .toolbar { padding-bottom: 4px; }
     .toolbar-actions { margin-left: 0; }
     .check { min-height: 34px; }
-    .scan-direction { gap: 4px; }
-    .scan-options .search { padding-left: 0; }
     .period { width: 100%; }
 }
 

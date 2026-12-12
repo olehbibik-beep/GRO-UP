@@ -91,7 +91,7 @@ service cloud.firestore {
             function validPhoto(data) {
                 let product = /databases/$(database)/documents/products/$(data.sku);
                 return data.keys().hasOnly(['sku', 'actor', 'createdAt', 'model', 'signature', 'thumbnail'])
-                    && exists(product) && data.model == 'mobilenet-v2-075-v1'
+                    && existsAfter(product) && data.model == 'mobilenet-v2-075-v1'
                     && data.signature is bytes && data.signature.size() == 1280
                     && data.thumbnail is bytes && data.thumbnail.size() > 0 && data.thumbnail.size() <= 65536;
             }
